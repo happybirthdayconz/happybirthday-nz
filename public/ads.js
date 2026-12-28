@@ -1,6 +1,6 @@
 // Google AdSense setup. Leave ADSENSE_CLIENT empty until Google approves your site.
 // Then fill in your publisher ID and the ad unit IDs you create in AdSense.
-const ADSENSE_CLIENT = "ca-pub-8117662398108744";
+const ADSENSE_CLIENT = "ca-pub-6290013689261991";
 const AD_SLOTS = { home_top: "", home_bottom: "", listing: "" }; // ad unit IDs from AdSense
 (function () {
   if (!ADSENSE_CLIENT) return;
