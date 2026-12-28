@@ -13,7 +13,7 @@ async function load(){tabs();const list=$("list");list.textContent="Loading...";
 try{const rows=await api("/api/admin/listings?status="+tab);show(true);list.textContent="";
 if(!rows.length){list.appendChild(el("p","Nothing here."));return}
 rows.forEach(r=>{const c=el("div",null,"row");c.appendChild(el("h3",r.name));
-c.appendChild(el("p",(CATS[r.category]||r.category)+", "+r.area,"meta"));c.appendChild(el("p",r.description));
+c.appendChild(el("p",(CATS[r.category]||r.category)+", "+(r.city?r.city+", ":"")+r.area,"meta"));c.appendChild(el("p",r.description));
 [["Website",r.website],["Phone",r.phone],["Address",r.address],["Email (private)",r.email],["Submitted",r.created_at]].forEach(([k,v])=>{if(v)c.appendChild(el("p",k+": "+v,"meta"))});
 const a=el("div",null,"actions");const b=(t,s,g)=>{const x=el("button",t,"btn"+(g?" ghost":""));x.type="button";x.onclick=()=>set(r.id,s);a.appendChild(x)};
 if(tab==="pending"){b("Approve","approved");b("Reject","rejected",1)}else if(tab==="approved"){b("Remove","rejected",1)}else{b("Restore","pending")}
