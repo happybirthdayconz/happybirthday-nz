@@ -1,5 +1,5 @@
 // Starting listings, added to the database by the Worker (existing listings are never overwritten).
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 4;
 export default [
  {
   "id": 1,
@@ -1001,5 +1001,49 @@ export default [
   "phone": "",
   "address": "",
   "id": 91
+ },
+ {
+  "name": "Timezone Nelson",
+  "category": "venues",
+  "area": "Nelson",
+  "city": "Nelson",
+  "description": "Arcade and games venue in Nelson with party rooms that can be rented for birthday celebrations.",
+  "website": "https://www.timezonegames.com/en-nz/locations/timezone-nelson",
+  "phone": "",
+  "address": "Shop 1, 60 Achilles Avenue, Nelson",
+  "id": 92
+ },
+ {
+  "name": "Richmond Aquatic Centre",
+  "category": "venues",
+  "area": "Tasman",
+  "city": "Richmond",
+  "description": "Public pool in Richmond offering birthday pool party packages, with the Poolside Cafe on site.",
+  "website": "https://www.clmnz.co.nz/richmond/pool-parties",
+  "phone": "",
+  "address": "161 Salisbury Road, Richmond",
+  "id": 93
+ },
+ {
+  "name": "Splash Palace",
+  "category": "venues",
+  "area": "Southland",
+  "city": "Invercargill",
+  "description": "Invercargill pool complex with a private birthday room for food and games, with direct access to the hydroslides and leisure pool. Bookings by phone or email.",
+  "website": "https://www.icc.govt.nz/parks-recreation/06-swimming-pools/splash-palace",
+  "phone": "(03) 217 7506",
+  "address": "",
+  "id": 94
+ },
+ {
+  "name": "Shantytown Heritage Park",
+  "category": "venues",
+  "area": "West Coast",
+  "city": "Greymouth",
+  "description": "Restored 1860s gold-mining town about 10 km south of Greymouth, with a steam train ride, gold panning and buggy rides, popular with children's groups.",
+  "website": "",
+  "phone": "03 762 6634",
+  "address": "",
+  "id": 95
  }
 ];
