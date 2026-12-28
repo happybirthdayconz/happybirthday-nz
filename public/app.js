@@ -1,4 +1,4 @@
-const CATS={cakes:"Cake shops and bakers",venues:"Party venues",entertainers:"Entertainers and kids' shows",supplies:"Party supplies and decorations"};
+const CATS={cakes:"Cake shops and bakers",venues:"Party venues",entertainers:"Entertainers and kids' shows",supplies:"Party supplies and decorations",food:"Party food and catering"};
 let L=[],cat="",q="",area="";
 const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=id=>document.getElementById(id);

@@ -1,7 +1,7 @@
 import SEED, { SEED_VERSION } from "./seed.js";
 
 const SITE = "https://happybirthday.co.nz";
-const CATS = { cakes: "Cake shops and bakers", venues: "Party venues", entertainers: "Entertainers and kids' shows", supplies: "Party supplies and decorations" };
+const CATS = { cakes: "Cake shops and bakers", venues: "Party venues", entertainers: "Entertainers and kids' shows", supplies: "Party supplies and decorations", food: "Party food and catering" };
 const AREAS = ["All of NZ", "Northland", "Auckland", "Waikato", "Bay of Plenty", "Gisborne", "Hawke’s Bay", "Taranaki", "Manawatū-Whanganui", "Wellington", "Tasman", "Nelson", "Marlborough", "West Coast", "Canterbury", "Otago", "Southland"];
 const STATUSES = ["pending", "approved", "rejected"];
 
@@ -14,7 +14,8 @@ const slugify = (s) => String(s).toLowerCase().replace(/['’]/g, "").replace(/&
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS listings (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE, name TEXT NOT NULL, category TEXT NOT NULL, area TEXT NOT NULL, city TEXT DEFAULT '', description TEXT NOT NULL, website TEXT DEFAULT '', phone TEXT DEFAULT '', address TEXT DEFAULT '', email TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at TEXT DEFAULT CURRENT_TIMESTAMP)",
   "CREATE INDEX IF NOT EXISTS idx_listings_status ON listings(status)",
-  "CREATE TABLE IF NOT EXISTS rate_events (k TEXT, ts INTEGER)"
+  "CREATE TABLE IF NOT EXISTS rate_events (k TEXT, ts INTEGER)",
+  "CREATE TABLE IF NOT EXISTS removed (slug TEXT PRIMARY KEY)"
 ];
 let ready;
 function init(env) {
@@ -31,7 +32,8 @@ function init(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)").run();
     const seen = await env.DB.prepare("SELECT v FROM meta WHERE k='seed_version'").first();
     if (!seen || seen.v !== String(SEED_VERSION)) {
-      const rows = SEED.map((s) => env.DB.prepare("INSERT OR IGNORE INTO listings (slug,name,category,area,city,description,website,phone,address,status) VALUES (?,?,?,?,?,?,?,?,?,'approved')").bind(slugify(s.name), s.name, s.category, s.area, s.city || "", s.description, s.website || "", s.phone || "", s.address || ""));
+      const gone = new Set((await env.DB.prepare("SELECT slug FROM removed").all()).results.map((x) => x.slug));
+      const rows = SEED.filter((s) => !gone.has(slugify(s.name))).map((s) => env.DB.prepare("INSERT OR IGNORE INTO listings (slug,name,category,area,city,description,website,phone,address,status) VALUES (?,?,?,?,?,?,?,?,?,'approved')").bind(slugify(s.name), s.name, s.category, s.area, s.city || "", s.description, s.website || "", s.phone || "", s.address || ""));
       for (let i = 0; i < rows.length; i += 40) await env.DB.batch(rows.slice(i, i + 40));
       await env.DB.prepare("INSERT OR REPLACE INTO meta (k,v) VALUES ('seed_version',?)").bind(String(SEED_VERSION)).run();
     }
@@ -55,7 +57,7 @@ async function listings(env) {
   return json(results, 200, { "Cache-Control": "public, max-age=60" });
 }
 
-async function submit(request, env) {
+async function submit(request, env, ctx) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   let d;
   try { d = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
@@ -72,7 +74,24 @@ async function submit(request, env) {
   const id = res.meta.last_row_id;
   await env.DB.prepare("UPDATE listings SET slug=? WHERE id=?").bind(slugify(r.name) + "-" + id, id).run();
   await note(env, "sub:" + ip);
+  ctx.waitUntil(notify(env, r));
   return json({ ok: true });
+}
+
+/* ---------- email alert for new submissions (needs the EMAIL binding and a NOTIFY_EMAIL secret) ---------- */
+async function notify(env, r) {
+  if (!env.EMAIL || !env.NOTIFY_EMAIL) return;
+  const one = (s) => String(s).replace(/[\r\n]+/g, " ");
+  try {
+    await env.EMAIL.send({
+      from: "notifications@happybirthday.co.nz",
+      to: env.NOTIFY_EMAIL,
+      subject: "New listing to review: " + one(r.name).slice(0, 80),
+      text: ["A new listing was submitted and is waiting for approval.", "", "Name: " + one(r.name), "Category: " + (CATS[r.category] || r.category), "Region: " + r.area + (r.city ? " (" + one(r.city) + ")" : ""), "Description: " + one(r.description), "Website: " + one(r.website), "Phone: " + one(r.phone), "Address: " + one(r.address), "Submitted by: " + one(r.email), "", "Review it here: " + SITE + "/admin.html"].join("\n")
+    });
+  } catch (e) {
+    console.error("Notification email failed", e);
+  }
 }
 
 /* ---------- admin API (password is a Worker secret called ADMIN_PASSWORD) ---------- */
@@ -97,6 +116,23 @@ async function adminList(url, env) {
   if (!STATUSES.includes(s)) return json({ error: "Bad status." }, 400);
   const { results } = await env.DB.prepare("SELECT id,name,category,area,city,description,website,phone,address,email,status,created_at FROM listings WHERE status=? ORDER BY id DESC LIMIT 200").bind(s).all();
   return json(results);
+}
+async function adminCounts(env) {
+  const { results } = await env.DB.prepare("SELECT status, COUNT(*) AS n FROM listings GROUP BY status").all();
+  const o = { pending: 0, approved: 0, rejected: 0 };
+  for (const r of results) o[r.status] = r.n;
+  return json(o);
+}
+async function adminDelete(request, env) {
+  let d;
+  try { d = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  if (!Number.isInteger(d.id)) return json({ error: "Bad request." }, 400);
+  const row = await env.DB.prepare("SELECT slug FROM listings WHERE id=?").bind(d.id).first();
+  if (!row) return json({ error: "Listing not found." }, 404);
+  const ops = [env.DB.prepare("DELETE FROM listings WHERE id=?").bind(d.id)];
+  if (row.slug) ops.unshift(env.DB.prepare("INSERT OR IGNORE INTO removed (slug) VALUES (?)").bind(row.slug)); // stops starting listings coming back later
+  await env.DB.batch(ops);
+  return json({ ok: true });
 }
 async function adminStatus(request, env) {
   let d;
@@ -139,13 +175,15 @@ async function sitemap(env) {
 
 /* ---------- router ---------- */
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url), p = url.pathname, m = request.method;
     try {
       await init(env);
       if (p === "/api/listings" && m === "GET") return listings(env);
-      if (p === "/api/submit" && m === "POST") return submit(request, env);
+      if (p === "/api/submit" && m === "POST") return submit(request, env, ctx);
       if (p === "/api/admin/listings" && m === "GET") return admin(request, env, () => adminList(url, env));
+      if (p === "/api/admin/counts" && m === "GET") return admin(request, env, () => adminCounts(env));
+      if (p === "/api/admin/delete" && m === "POST") return admin(request, env, () => adminDelete(request, env));
       if (p === "/api/admin/status" && m === "POST") return admin(request, env, () => adminStatus(request, env));
       if (p.startsWith("/api/")) return json({ error: "Not found." }, 404);
       if (p.startsWith("/listing/") && m === "GET") return detail(decodeURIComponent(p.slice(9)), env);

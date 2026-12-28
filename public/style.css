@@ -31,7 +31,7 @@ background-position:78% 22%,90% 14%,70% 70%,86% 58%,95% 82%,62% 30%}
 .tile h2{font-size:1.3rem;font-weight:800}
 .tile span{display:block;margin-top:6px;font-weight:600;font-size:.92rem}
 .tile[aria-pressed=true]{background:#fff;box-shadow:0 0 0 4px var(--c)}
-.c-cakes{--c:var(--pink);--cl:var(--pink-l)}.c-venues{--c:var(--blue);--cl:var(--blue-l)}.c-entertainers{--c:var(--sun);--cl:var(--sun-l)}.c-supplies{--c:var(--mint);--cl:var(--mint-l)}
+.c-cakes{--c:var(--pink);--cl:var(--pink-l)}.c-venues{--c:var(--blue);--cl:var(--blue-l)}.c-entertainers{--c:var(--sun);--cl:var(--sun-l)}.c-supplies{--c:var(--mint);--cl:var(--mint-l)}.c-food{--c:#ff8a3d;--cl:#ffe9d9}
 .bar{display:flex;justify-content:space-between;align-items:baseline;margin:40px 0 16px;gap:10px;flex-wrap:wrap}
 .bar h2{font-size:1.7rem;font-weight:800}.bar span{color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px;padding-bottom:64px}

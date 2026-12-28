@@ -1,5 +1,5 @@
 // Starting listings, added to the database by the Worker (existing listings are never overwritten).
-export const SEED_VERSION = 2;
+export const SEED_VERSION = 3;
 export default [
  {
   "id": 1,
@@ -924,5 +924,82 @@ export default [
   "phone": "",
   "address": "",
   "id": 84
+ },
+ {
+  "name": "PAK'nSAVE",
+  "category": "food",
+  "area": "All of NZ",
+  "city": "",
+  "description": "Supermarket chain offering kids' party platters at select stores, plus personalised birthday cakes from its bakery.",
+  "website": "https://www.paknsave.co.nz/saving-ideas/kids-party-catering",
+  "phone": "",
+  "address": "",
+  "id": 85
+ },
+ {
+  "name": "New World",
+  "category": "food",
+  "area": "All of NZ",
+  "city": "",
+  "description": "Supermarket chain with entertaining platters for kids' birthday parties and other occasions. Availability varies by store.",
+  "website": "https://www.newworld.co.nz",
+  "phone": "",
+  "address": "",
+  "id": 86
+ },
+ {
+  "name": "Loaf",
+  "category": "food",
+  "area": "Auckland",
+  "city": "Mt Wellington",
+  "description": "Birthday party catering with a wide range of party food and treats, with an Auckland factory shop.",
+  "website": "https://www.loaf.co.nz",
+  "phone": "",
+  "address": "11 George Bourke Drive, Mt Wellington",
+  "id": 87
+ },
+ {
+  "name": "Sal's Authentic New York Pizza",
+  "category": "food",
+  "area": "Auckland",
+  "city": "",
+  "description": "Pizza for birthday parties, with vegetarian and vegan options. Order through the online store.",
+  "website": "https://www.sals.co.nz",
+  "phone": "",
+  "address": "",
+  "id": 88
+ },
+ {
+  "name": "The Cater Station",
+  "category": "food",
+  "area": "Auckland",
+  "city": "",
+  "description": "Kids' party kits with sliders, tacos, hot dogs, ice cream sandwiches and donuts, cooked fresh and delivered across Auckland.",
+  "website": "https://www.thecaterstation.co.nz",
+  "phone": "",
+  "address": "",
+  "id": 89
+ },
+ {
+  "name": "PitaPit",
+  "category": "food",
+  "area": "Auckland",
+  "city": "",
+  "description": "Birthday catering platters including kids' pita platters, snack platters and treat platters. Order online and collect from your local store.",
+  "website": "https://www.pitapit.co.nz/catering",
+  "phone": "",
+  "address": "",
+  "id": 90
+ },
+ {
+  "name": "St Pierre's Sushi",
+  "category": "food",
+  "area": "Auckland",
+  "city": "",
+  "description": "Sushi platters suited to kids' birthday parties. Order through the online store.",
+  "website": "https://stpierres.co.nz",
+  "phone": "",
+  "address": "",
+  "id": 91
  }
 ];
