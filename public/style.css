@@ -75,3 +75,5 @@ footer{padding:24px 0;font-size:.9rem;color:var(--muted)}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 [hidden]{display:none!important}
 .ad-slot{margin:28px 0;text-align:center;overflow:hidden}.ad-slot:empty{display:none}
+
+.prose .lead{font-size:1.15rem;color:var(--muted)}.prose .meta{color:var(--muted);font-size:.92rem}.prose .crumb{margin:0 0 6px;font-size:.92rem}.prose ul{padding-left:1.2rem}.prose li{margin:8px 0}.guides{list-style:none;padding:0!important;display:grid;gap:14px}.guides li{background:#fff;border:2px solid var(--line,#eee);border-radius:14px;padding:14px 18px}.guides a{color:var(--ink);text-decoration:none}.guides a:hover{text-decoration:underline}
