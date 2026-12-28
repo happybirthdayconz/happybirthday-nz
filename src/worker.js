@@ -1,4 +1,4 @@
-import SEED from "./seed.js";
+import SEED, { SEED_VERSION } from "./seed.js";
 
 const SITE = "https://happybirthday.co.nz";
 const CATS = { cakes: "Cake shops and bakers", venues: "Party venues", entertainers: "Entertainers and kids' shows", supplies: "Party supplies and decorations" };
@@ -28,9 +28,12 @@ function init(env) {
       env.DB.prepare("UPDATE listings SET city=area, area='Auckland' WHERE area IN ('Auckland Central','North Shore','West Auckland','South Auckland','East Auckland')"),
       env.DB.prepare("UPDATE listings SET area='Auckland' WHERE area='All Auckland'")
     ]);
-    const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM listings").first();
-    if (!row.n) {
-      await env.DB.batch(SEED.map((s) => env.DB.prepare("INSERT INTO listings (slug,name,category,area,city,description,website,phone,address,status) VALUES (?,?,?,?,?,?,?,?,?,'approved')").bind(slugify(s.name), s.name, s.category, s.area, s.city || "", s.description, s.website || "", s.phone || "", s.address || "")));
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)").run();
+    const seen = await env.DB.prepare("SELECT v FROM meta WHERE k='seed_version'").first();
+    if (!seen || seen.v !== String(SEED_VERSION)) {
+      const rows = SEED.map((s) => env.DB.prepare("INSERT OR IGNORE INTO listings (slug,name,category,area,city,description,website,phone,address,status) VALUES (?,?,?,?,?,?,?,?,?,'approved')").bind(slugify(s.name), s.name, s.category, s.area, s.city || "", s.description, s.website || "", s.phone || "", s.address || ""));
+      for (let i = 0; i < rows.length; i += 40) await env.DB.batch(rows.slice(i, i + 40));
+      await env.DB.prepare("INSERT OR REPLACE INTO meta (k,v) VALUES ('seed_version',?)").bind(String(SEED_VERSION)).run();
     }
   })().catch((e) => { ready = null; throw e; });
   return ready;
@@ -122,7 +125,7 @@ async function detail(slug, env) {
   if (l.website) ld.url = l.website;
   if (l.phone) ld.telephone = l.phone;
   if (l.address) ld.address = l.address;
-  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a></p><article class="card big c-${esc(l.category)}"><h1>${esc(l.name)}</h1><span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<p class="note">Is this your business? <a href="/contact.html">Contact us</a> to update or remove this listing.</p></article></main>`;
+  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a></p><article class="card big c-${esc(l.category)}"><h1>${esc(l.name)}</h1><span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<div class="ad-slot" data-slot="listing"></div><p class="note">Is this your business? <a href="/contact.html">Contact us</a> to update or remove this listing.</p></article></main><script src="/ads.js" defer></script>`;
   const extra = `<link rel="canonical" href="${SITE}/listing/${esc(l.slug)}"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
   return html(`${l.name} | ${CATS[l.category]} in ${l.area === "All of NZ" ? "New Zealand" : l.area}`, l.description.slice(0, 155), body, extra);
 }

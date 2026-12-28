@@ -74,3 +74,4 @@ footer{padding:24px 0;font-size:.9rem;color:var(--muted)}
 .row h3{font-size:1.25rem}.row p{margin:6px 0}.row .meta{color:var(--muted);font-size:.92rem}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 [hidden]{display:none!important}
+.ad-slot{margin:28px 0;text-align:center;overflow:hidden}.ad-slot:empty{display:none}
