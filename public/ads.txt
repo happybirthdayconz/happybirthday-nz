@@ -1,2 +1,1 @@
-# Add this line after Google approves your AdSense account, replacing the number with your publisher ID:
-# google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0
+google.com, pub-8117662398108744, DIRECT, f08c47fec0942fa0
