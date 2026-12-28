@@ -1,37 +1,148 @@
-const CATS = ["cakes", "venues", "entertainers", "supplies"];
-const AREAS = ["All Auckland", "Auckland Central", "North Shore", "West Auckland", "South Auckland", "East Auckland"];
-const CREATE = "CREATE TABLE IF NOT EXISTS submissions (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, category TEXT, area TEXT, description TEXT, website TEXT, phone TEXT, address TEXT, email TEXT, status TEXT DEFAULT 'pending', created_at TEXT DEFAULT CURRENT_TIMESTAMP)";
-const INSERT = "INSERT INTO submissions (name,category,area,description,website,phone,address,email) VALUES (?,?,?,?,?,?,?,?)";
+import SEED from "./seed.js";
 
-const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "Content-Type": "application/json" } });
+const SITE = "https://happybirthday.co.nz";
+const CATS = { cakes: "Cake shops and bakers", venues: "Party venues", entertainers: "Entertainers and kids' shows", supplies: "Party supplies and decorations" };
+const AREAS = ["All Auckland", "Auckland Central", "North Shore", "West Auckland", "South Auckland", "East Auckland"];
+const STATUSES = ["pending", "approved", "rejected"];
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const json = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...h } });
+const now = () => Math.floor(Date.now() / 1000);
+const slugify = (s) => String(s).toLowerCase().replace(/['’]/g, "").replace(/&/g, " and ").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "listing";
+
+/* ---------- database setup (runs once, then seeds the starting listings) ---------- */
+const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS listings (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE, name TEXT NOT NULL, category TEXT NOT NULL, area TEXT NOT NULL, description TEXT NOT NULL, website TEXT DEFAULT '', phone TEXT DEFAULT '', address TEXT DEFAULT '', email TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at TEXT DEFAULT CURRENT_TIMESTAMP)",
+  "CREATE INDEX IF NOT EXISTS idx_listings_status ON listings(status)",
+  "CREATE TABLE IF NOT EXISTS rate_events (k TEXT, ts INTEGER)"
+];
+let ready;
+function init(env) {
+  ready ||= (async () => {
+    await env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q)));
+    const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM listings").first();
+    if (!row.n) {
+      await env.DB.batch(SEED.map((s) => env.DB.prepare("INSERT INTO listings (slug,name,category,area,description,website,phone,address,status) VALUES (?,?,?,?,?,?,?,?,'approved')").bind(slugify(s.name), s.name, s.category, s.area, s.description, s.website || "", s.phone || "", s.address || "")));
+    }
+  })().catch((e) => { ready = null; throw e; });
+  return ready;
+}
+
+/* ---------- rate limiting ---------- */
+async function tooMany(env, key, max, windowSecs) {
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM rate_events WHERE k=? AND ts>?").bind(key, now() - windowSecs).first();
+  return r.n >= max;
+}
+const note = (env, key) => env.DB.batch([
+  env.DB.prepare("INSERT INTO rate_events (k,ts) VALUES (?,?)").bind(key, now()),
+  env.DB.prepare("DELETE FROM rate_events WHERE ts<?").bind(now() - 86400)
+]);
+
+/* ---------- public API ---------- */
+async function listings(env) {
+  const { results } = await env.DB.prepare("SELECT slug,name,category,area,description,website,phone,address FROM listings WHERE status='approved' ORDER BY name COLLATE NOCASE").all();
+  return json(results, 200, { "Cache-Control": "public, max-age=60" });
+}
 
 async function submit(request, env) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   let d;
   try { d = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
-  if (d.company_url) return json({ ok: true }); // honeypot: silently drop bots
+  if (d.company_url) return json({ ok: true }); // honeypot: bots fill this hidden field
+  if (await tooMany(env, "sub:" + ip, 5, 3600)) return json({ error: "Too many submissions from your connection. Please try again later." }, 429);
   const c = (v, m) => String(v ?? "").trim().slice(0, m);
   const r = { name: c(d.name, 100), category: c(d.category, 20), area: c(d.area, 30), description: c(d.description, 500), website: c(d.website, 200), phone: c(d.phone, 30), address: c(d.address, 150), email: c(d.email, 120) };
   if (!r.name || !r.description) return json({ error: "Business name and description are required." }, 400);
-  if (!CATS.includes(r.category)) return json({ error: "Choose a category." }, 400);
+  if (!CATS[r.category]) return json({ error: "Choose a category." }, 400);
   if (!AREAS.includes(r.area)) return json({ error: "Choose an area." }, 400);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email)) return json({ error: "Enter a valid email address." }, 400);
   if (r.website && !/^https?:\/\//.test(r.website)) return json({ error: "Website must start with http:// or https://" }, 400);
-  const run = () => env.DB.prepare(INSERT).bind(r.name, r.category, r.area, r.description, r.website, r.phone, r.address, r.email).run();
-  try {
-    await run();
-  } catch (e) {
-    if (!String(e).includes("no such table")) return json({ error: "Could not save your listing. Please try again later." }, 500);
-    await env.DB.exec(CREATE); // first submission: create the table, then retry
-    await run();
-  }
+  const res = await env.DB.prepare("INSERT INTO listings (name,category,area,description,website,phone,address,email) VALUES (?,?,?,?,?,?,?,?)").bind(r.name, r.category, r.area, r.description, r.website, r.phone, r.address, r.email).run();
+  const id = res.meta.last_row_id;
+  await env.DB.prepare("UPDATE listings SET slug=? WHERE id=?").bind(slugify(r.name) + "-" + id, id).run();
+  await note(env, "sub:" + ip);
   return json({ ok: true });
 }
 
+/* ---------- admin API (password is a Worker secret called ADMIN_PASSWORD) ---------- */
+async function same(a, b) {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([crypto.subtle.digest("SHA-256", enc.encode(a)), crypto.subtle.digest("SHA-256", enc.encode(b))]);
+  const u = new Uint8Array(x), v = new Uint8Array(y);
+  let diff = 0;
+  for (let i = 0; i < u.length; i++) diff |= u[i] ^ v[i];
+  return diff === 0;
+}
+async function admin(request, env, run) {
+  if (!env.ADMIN_PASSWORD) return json({ error: "Admin is not set up yet." }, 503);
+  const key = "login:" + (request.headers.get("CF-Connecting-IP") || "unknown");
+  if (await tooMany(env, key, 10, 900)) return json({ error: "Too many attempts. Try again in 15 minutes." }, 429);
+  const given = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
+  if (!(await same(given, env.ADMIN_PASSWORD))) { await note(env, key); return json({ error: "Wrong password." }, 401); }
+  return run();
+}
+async function adminList(url, env) {
+  const s = url.searchParams.get("status");
+  if (!STATUSES.includes(s)) return json({ error: "Bad status." }, 400);
+  const { results } = await env.DB.prepare("SELECT id,name,category,area,description,website,phone,address,email,status,created_at FROM listings WHERE status=? ORDER BY id DESC LIMIT 200").bind(s).all();
+  return json(results);
+}
+async function adminStatus(request, env) {
+  let d;
+  try { d = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  if (!STATUSES.includes(d.status) || !Number.isInteger(d.id)) return json({ error: "Bad request." }, 400);
+  await env.DB.prepare("UPDATE listings SET status=? WHERE id=?").bind(d.status, d.id).run();
+  return json({ ok: true });
+}
+
+/* ---------- server-rendered pages ---------- */
+const HEAD = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css">';
+const HEADER = '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/about.html">About</a><a class="btn" href="/submit.html">Add your business</a></nav></div></header>';
+const FOOTER = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a></div></footer>';
+const html = (title, desc, body, extra = "", status = 200) => new Response(
+  `<!doctype html><html lang="en-NZ"><head>${HEAD}<title>${esc(title)}</title><meta name="description" content="${esc(desc)}">${extra}</head><body>${HEADER}${body}${FOOTER}</body></html>`,
+  { status, headers: { "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
+
+async function detail(slug, env) {
+  const l = await env.DB.prepare("SELECT slug,name,category,area,description,website,phone,address FROM listings WHERE slug=? AND status='approved'").bind(slug).first();
+  if (!l) return html("Listing not found | HappyBirthday.co.nz", "That listing could not be found.", '<main class="wrap prose"><h1>Listing not found</h1><p>It may have been removed. <a href="/">Browse all listings</a>.</p></main>', '<meta name="robots" content="noindex">', 404);
+  const facts = [];
+  if (l.address) facts.push(`<dt>Address</dt><dd>${esc(l.address)}</dd>`);
+  if (l.phone) facts.push(`<dt>Phone</dt><dd>${esc(l.phone)}</dd>`);
+  if (/^https?:\/\//.test(l.website)) facts.push(`<dt>Website</dt><dd><a href="${esc(l.website)}" rel="noopener nofollow" target="_blank">${esc(l.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a></dd>`);
+  const ld = { "@context": "https://schema.org", "@type": "LocalBusiness", name: l.name, description: l.description };
+  if (l.website) ld.url = l.website;
+  if (l.phone) ld.telephone = l.phone;
+  if (l.address) ld.address = l.address;
+  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a></p><article class="card big c-${esc(l.category)}"><h1>${esc(l.name)}</h1><span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc(l.area)}</span><p>${esc(l.description)}</p>${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<p class="note">Is this your business? <a href="/contact.html">Contact us</a> to update or remove this listing.</p></article></main>`;
+  const extra = `<link rel="canonical" href="${SITE}/listing/${esc(l.slug)}"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
+  return html(`${l.name} | ${CATS[l.category]} in Auckland`, l.description.slice(0, 155), body, extra);
+}
+
+async function sitemap(env) {
+  const { results } = await env.DB.prepare("SELECT slug FROM listings WHERE status='approved' AND slug IS NOT NULL").all();
+  const urls = ["/", "/submit.html", "/about.html", "/contact.html", "/privacy.html", ...results.map((r) => "/listing/" + r.slug)];
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls.map((u) => `<url><loc>${SITE}${u}</loc></url>`).join("") + "</urlset>";
+  return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
+}
+
+/* ---------- router ---------- */
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname === "/api/submit" && request.method === "POST") return submit(request, env);
-    if (url.pathname.startsWith("/api/")) return json({ error: "Not found." }, 404);
-    return env.ASSETS.fetch(request);
+    const url = new URL(request.url), p = url.pathname, m = request.method;
+    try {
+      await init(env);
+      if (p === "/api/listings" && m === "GET") return listings(env);
+      if (p === "/api/submit" && m === "POST") return submit(request, env);
+      if (p === "/api/admin/listings" && m === "GET") return admin(request, env, () => adminList(url, env));
+      if (p === "/api/admin/status" && m === "POST") return admin(request, env, () => adminStatus(request, env));
+      if (p.startsWith("/api/")) return json({ error: "Not found." }, 404);
+      if (p.startsWith("/listing/") && m === "GET") return detail(decodeURIComponent(p.slice(9)), env);
+      if (p === "/sitemap.xml") return sitemap(env);
+      return env.ASSETS.fetch(request);
+    } catch (e) {
+      if (p.startsWith("/api/")) return json({ error: "Something went wrong. Please try again." }, 500);
+      return new Response("Something went wrong. Please try again.", { status: 500 });
+    }
   }
 };
