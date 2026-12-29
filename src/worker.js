@@ -373,7 +373,14 @@ async function adminSendInstructions(request, env) {
   const m = supporterEmail(l, l.until, to);
   if (!env.EMAIL) return json({ error: "Email sending is not set up.", subject: m.subject, text: m.text }, 502);
   try {
-    await env.EMAIL.send({ from: "notifications@happybirthday.co.nz", to, subject: m.subject, text: m.text });
+    const msg = { from: "notifications@happybirthday.co.nz", to, subject: m.subject, text: m.text };
+    try {
+      if (env.NOTIFY_EMAIL) await env.EMAIL.send({ ...msg, replyTo: env.NOTIFY_EMAIL }); // replies come to the owner
+      else await env.EMAIL.send(msg);
+    } catch (e1) {
+      console.error("Send with reply-to failed, retrying without", e1);
+      await env.EMAIL.send(msg);
+    }
     return json({ ok: true });
   } catch (e) {
     console.error("Supporter email failed", e);
