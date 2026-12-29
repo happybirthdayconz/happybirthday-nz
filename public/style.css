@@ -107,3 +107,5 @@ footer{padding:24px 0;font-size:.9rem;color:var(--muted)}
 .caltable{width:100%;max-width:760px;border-collapse:collapse;margin:10px 0 22px}.caltable th,.caltable td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}.caltable th{font-size:.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.caltable tr.hol td{background:#fffbea}
 @media print{.top,footer,.plannerbar,.heart,.note,.ad-slot{display:none!important}.ptask{break-inside:avoid;border:1px solid #bbb}}
 .gbar{margin:18px 0 8px}.gbar input{width:100%;max-width:520px;font:inherit;padding:11px 14px;border:1px solid var(--line);border-radius:999px}.gchips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}button.chip{cursor:pointer;font:600 .9rem var(--body,inherit);background:#fff;padding:5px 14px}button.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}.gsec[hidden],.guides li[hidden]{display:none}
+
+.hero .wrap{position:relative}.heroart{position:absolute;right:0;top:50%;transform:translateY(-52%);width:min(38%,430px);height:auto;pointer-events:none}@media(max-width:900px){.heroart{display:none}}
