@@ -299,6 +299,46 @@ async function detail(slug, env, request, ctx) {
 }
 
 
+
+/* ---------- region + category pages, e.g. /regions/auckland/cakes (built from the listings) ---------- */
+const MIN_INDEXABLE = 3; // pages with fewer local listings stay out of Google and the sitemap until the directory grows
+const CAT_INFO = {
+  cakes: { singular: "cake maker", intro: "Birthday cakes range from simple supermarket sponges to fully custom designs. Ordering from a local cake maker usually means better flavour and design choice, but popular makers book out weeks ahead.", ask: ["How far ahead do I need to order, and is there a deposit?", "How many people will the size I want serve?", "Can you cater for allergies or dietary needs, and how do you handle cross-contact in your kitchen?", "Do you deliver, or do I collect? How should I transport it?", "What does the quote include (design, flavour, extras, delivery)?"], guides: [["/guides/birthday-cake-ideas-by-age.html", "Birthday cake ideas by age"], ["/guides/allergy-friendly-birthday-party-food.html", "Allergy-friendly party food"]] },
+  venues: { singular: "venue", intro: "A good party venue takes the setup, supervision and cleaning off your hands. Options include indoor play and activity centres, pools, halls, cafes and outdoor spaces, and the right one depends on the age of the guests and your budget.", ask: ["What is included in the price, and what costs extra?", "How long is the booking, and does it include setup and cleanup?", "What are the minimum and maximum numbers of children, and are adults charged?", "Can we bring our own food and cake, and is there a serving fee?", "What is the deposit and cancellation policy, including for bad weather?"], guides: [["/guides/plan-a-kids-birthday-party-nz.html", "How to plan a kids' birthday party"], ["/guides/birthday-party-venues-auckland.html", "How to choose a party venue"]] },
+  entertainers: { singular: "entertainer", intro: "Entertainers, from magicians and face painters to character performers and activity hosts, give a party a highlight and keep children occupied. Check that the act suits the age group and the space you have.", ask: ["What age group is the show best for, and how long does it run?", "How much space, power and setup time do you need?", "What do you charge, and what are the travel and cancellation terms?", "Do you have insurance, and are your staff police vetted where relevant?", "Can you adapt the act for a mixed-age group?"], guides: [["/guides/plan-a-kids-birthday-party-nz.html", "How to plan a kids' birthday party"], ["/guides/birthday-party-on-a-budget-nz.html", "Party on a budget"]] },
+  supplies: { singular: "party supplier", intro: "Party supply and hire businesses sell or rent decorations, balloons, tableware, bouncy castles, tables and chairs and more. Hiring is often cheaper than buying for one-off items.", ask: ["Is the item for hire or for sale, and what is the hire period?", "Is delivery, setup and pick-up included, and what does it cost?", "What is the deposit, and what happens if something is damaged?", "What is the cancellation policy if the weather is bad?", "How far ahead should I book for a weekend?"], guides: [["/guides/birthday-party-on-a-budget-nz.html", "Party on a budget"], ["/guides/wet-weather-backup-plan-birthday-party-nz.html", "Wet-weather backup plan"]] },
+  food: { singular: "caterer", intro: "Party food and catering saves you hours in the kitchen. Look for platters and party packs that are easy for children to eat, and ask about allergens before you order.", ask: ["What are the minimum order and the lead time?", "Can you cater for allergies and dietary needs, and how do you manage cross-contact?", "Is delivery available, or is it collect only?", "How many children does each platter or pack feed?", "How should the food be stored until serving?"], guides: [["/guides/allergy-friendly-birthday-party-food.html", "Allergy-friendly party food"], ["/guides/plan-a-kids-birthday-party-nz.html", "How to plan a kids' birthday party"]] }
+};
+const REGION_CATS = Object.keys(CAT_INFO);
+
+async function regionCategoryPage(regionSlug, cat, env) {
+  const r = REGIONS.find((x) => x.slug === regionSlug), info = CAT_INFO[cat];
+  if (!r || !info) return html("Page not found | HappyBirthday.co.nz", "That page could not be found.", '<main class="wrap prose"><h1>Page not found</h1><p><a href="/regions/">See all regions</a>.</p></main>', '<meta name="robots" content="noindex">', 404);
+  const { results } = await env.DB.prepare("SELECT slug,name,category,area,city,description FROM listings WHERE status='approved' AND category=? AND (area=? OR area='All of NZ') ORDER BY name COLLATE NOCASE").bind(cat, r.name).all();
+  const local = results.filter((x) => x.area === r.name), national = results.filter((x) => x.area !== r.name);
+  const label = CATS[cat], url = `${SITE}/regions/${r.slug}/${cat}`, indexable = local.length >= MIN_INDEXABLE;
+  const card = (x) => `<article class="card c-${esc(x.category)}"><h3><a href="/listing/${esc(x.slug)}" data-track="card" data-slug="${esc(x.slug)}">${esc(x.name)}</a></h3>${x.city ? `<span class="tag" style="background:#fff;color:var(--ink)">${esc(x.city)}</span>` : ""}<p>${esc(x.description)}</p></article>`;
+  const towns = [...new Set(local.map((x) => x.city).filter(Boolean))].sort();
+  const lead = local.length
+    ? `We list ${local.length} ${info.singular}${local.length === 1 ? "" : "s"} in ${esc(r.name)}${towns.length ? `, including in ${esc(towns.slice(0, 6).join(", "))}` : ""}.`
+    : `We don't have any ${esc(label.toLowerCase())} listed in ${esc(r.name)} yet.`;
+  const others = REGION_CATS.filter((c) => c !== cat).map((c) => `<a href="/regions/${r.slug}/${c}">${esc(CATS[c])}</a>`).join(" · ");
+  const ld = local.length ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "ItemList", name: `${label} in ${r.name}`, itemListElement: local.map((x, i) => ({ "@type": "ListItem", position: i + 1, name: x.name, url: `${SITE}/listing/${x.slug}` })) }).replace(/</g, "\\u003c")}</script>` : "";
+  const body = `<main class="wrap prose wide"><p class="crumbs"><a href="/regions/">All regions</a> · <a href="/regions/${r.slug}">${esc(r.name)}</a></p><h1>${esc(label)} in ${esc(r.name)}</h1><p class="lead">${lead} ${esc(info.intro)}</p>
+${local.length ? `<div class="grid">${local.map(card).join("")}</div>` : `<div class="empty"><h3>No listings yet</h3><p>Run a ${esc(info.singular)} business in ${esc(r.name)}? <a href="/submit.html">Add your free listing</a>.</p></div>`}
+${national.length ? `<h2>Also available across New Zealand</h2><div class="grid">${national.map(card).join("")}</div>` : ""}
+<h2>Questions to ask before you book</h2><ul>${info.ask.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>
+<h2>Planning tip for ${esc(r.name)}</h2><p>${esc(r.tip)}</p>
+<div class="ad-slot" data-slot="listing"></div>
+<h2>More guides</h2><ul>${info.guides.map(([h, n]) => `<li><a href="${h}">${esc(n)}</a></li>`).join("")}</ul>
+<h2>Other things in ${esc(r.name)}</h2><p class="others">${others}</p>
+<p class="note">Details change, so check with each business before you book. See our <a href="/disclaimer.html">disclaimer</a>.</p></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
+  const title = `${label} in ${r.name} | HappyBirthday.co.nz`;
+  const desc = `${local.length ? `${local.length} ${label.toLowerCase()} listed in ${r.name}. ` : ""}Find ${label.toLowerCase()} for birthday parties in ${r.name}, with questions to ask before you book.`.slice(0, 160);
+  const extra = (indexable ? `<link rel="canonical" href="${url}">` : '<meta name="robots" content="noindex,follow">') + ld;
+  return html(title, desc, body, extra);
+}
+
 async function regionIndex() {
   const body = `<main class="wrap prose"><h1>Birthday parties by region</h1><p class="lead">Pick your part of New Zealand to see party venues, cake makers, entertainers, supplies and food near you.</p><ul class="guides">${REGIONS.map((r) => `<li><a href="/regions/${r.slug}"><b>${esc(r.name)}</b></a><br><span>${esc(r.intro.split(". ")[0])}.</span></li>`).join("")}</ul></main>`;
   return html("Birthday party businesses by region | HappyBirthday.co.nz", "Find birthday party venues, cake makers, entertainers, supplies and party food in every region of New Zealand.", body, `<link rel="canonical" href="${SITE}/regions/">`);
@@ -312,9 +352,10 @@ async function regionPage(slug, env) {
   const card = (x) => `<article class="card c-${esc(x.category)}"><h3><a href="/listing/${esc(x.slug)}" data-track="card" data-slug="${esc(x.slug)}">${esc(x.name)}</a></h3><span class="tag">${esc(CATS[x.category])}</span>${x.city ? `<span class="tag" style="background:#fff;color:var(--ink)">${esc(x.city)}</span>` : ""}<p>${esc(x.description)}</p></article>`;
   const groups = Object.entries(CATS).map(([k, label]) => { const g = local.filter((x) => x.category === k); return g.length ? `<h3 class="grp">${esc(label)}</h3><div class="grid">${g.map(card).join("")}</div>` : ""; }).join("");
   const listings = local.length ? groups : `<div class="empty"><h3>No listings in ${esc(r.name)} yet</h3><p>Run a birthday business here? <a href="/submit.html">Add your free listing</a> and be the first.</p></div>`;
+  const catLinks = Object.keys(CAT_INFO).map((c) => { const n = local.filter((x) => x.category === c).length; return n ? `<a href="/regions/${r.slug}/${c}">${esc(CATS[c])} (${n})</a>` : ""; }).filter(Boolean).join(" · ");
   const nat = national.length ? `<h2>Available across New Zealand</h2><p>These businesses serve ${esc(r.name)} as well as the rest of the country.</p><div class="grid">${national.map(card).join("")}</div>` : "";
   const others = REGIONS.filter((x) => x.slug !== r.slug).map((x) => `<a href="/regions/${x.slug}">${esc(x.name)}</a>`).join(" · ");
-  const body = `<main class="wrap prose wide"><p class="crumbs"><a href="/regions/">All regions</a></p><h1>Birthday parties in ${esc(r.name)}</h1><p class="lead">${esc(r.intro)}</p><h2>Party ideas in ${esc(r.name)}</h2><ul>${r.ideas.map((i) => `<li>${esc(i)}</li>`).join("")}</ul><h2>Planning tip</h2><p>${esc(r.tip)}</p><h2>Businesses in ${esc(r.name)}</h2>${listings}${nat}<div class="ad-slot" data-slot="listing"></div><p class="note">See also our <a href="/guides/plan-a-kids-birthday-party-nz.html">guide to planning a kids’ party</a>. Details change, so check with each business before you book.</p><h2>Other regions</h2><p class="others">${others}</p></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
+  const body = `<main class="wrap prose wide"><p class="crumbs"><a href="/regions/">All regions</a></p><h1>Birthday parties in ${esc(r.name)}</h1><p class="lead">${esc(r.intro)}</p><h2>Party ideas in ${esc(r.name)}</h2><ul>${r.ideas.map((i) => `<li>${esc(i)}</li>`).join("")}</ul><h2>Planning tip</h2><p>${esc(r.tip)}</p><h2>Businesses in ${esc(r.name)}</h2>${catLinks ? `<p class="others">Browse by type: ${catLinks}</p>` : ""}${listings}${nat}<div class="ad-slot" data-slot="listing"></div><p class="note">See also our <a href="/guides/plan-a-kids-birthday-party-nz.html">guide to planning a kids’ party</a>. Details change, so check with each business before you book.</p><h2>Other regions</h2><p class="others">${others}</p></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
   return html(`Birthday parties in ${r.name} | Venues, cakes and entertainers`, `${r.intro}`.slice(0, 155), body, `<link rel="canonical" href="${SITE}/regions/${r.slug}">`);
 }
 
@@ -326,7 +367,9 @@ async function sitemap(env) {
     const r = await env.ASSETS.fetch(new Request(SITE + "/guides/"));
     if (r.ok) guides = [...new Set([...(await r.text()).matchAll(/href="(\/guides\/[a-z0-9-]+\.html)"/g)].map((m) => m[1]))];
   } catch (e) {}
-  const urls = ["/", "/submit.html", "/about.html", "/contact.html", "/privacy.html", "/disclaimer.html", "/guides/", ...guides, "/regions/", ...REGIONS.map((r) => "/regions/" + r.slug), ...results.map((r) => "/listing/" + r.slug)];
+  const combos = (await env.DB.prepare("SELECT area, category, COUNT(*) AS n FROM listings WHERE status='approved' GROUP BY area, category").all()).results;
+  const comboUrls = combos.filter((c) => c.n >= MIN_INDEXABLE).map((c) => { const r = REGIONS.find((x) => x.name === c.area); return r && CAT_INFO[c.category] ? `/regions/${r.slug}/${c.category}` : null; }).filter(Boolean);
+  const urls = ["/", "/submit.html", "/about.html", "/contact.html", "/privacy.html", "/disclaimer.html", "/guides/", ...guides, "/regions/", ...REGIONS.map((r) => "/regions/" + r.slug), ...comboUrls, ...results.map((r) => "/listing/" + r.slug)];
   const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + [...new Set(urls)].map((u) => `<url><loc>${SITE}${u}</loc></url>`).join("") + "</urlset>";
   return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
 }
@@ -379,6 +422,7 @@ const app = {
       if (p === "/api/admin/status" && m === "POST") return admin(request, env, () => adminStatus(request, env));
       if (p.startsWith("/api/")) return json({ error: "Not found." }, 404);
       if (p.startsWith("/listing/") && m === "GET") return detail(decodeURIComponent(p.slice(9)), env, request, ctx);
+      { const rc = p.match(/^\/regions\/([a-z0-9-]+)\/([a-z]+)\/?$/); if (rc && m === "GET") return regionCategoryPage(rc[1], rc[2], env); }
       if ((p === "/regions" || p === "/regions/") && m === "GET") return regionIndex();
       if (p.startsWith("/regions/") && m === "GET") return regionPage(decodeURIComponent(p.slice(9)).replace(/\/$/, ""), env);
       if (p === "/sitemap.xml") return sitemap(env);
