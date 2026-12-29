@@ -1,5 +1,5 @@
 // Starting listings, added to the database by the Worker (existing listings are never overwritten).
-export const SEED_VERSION = 5;
+export const SEED_VERSION = 6;
 export default [
  {
   "id": 1,
@@ -1078,5 +1078,27 @@ export default [
   "phone": "",
   "address": "",
   "id": 98
+ },
+ {
+  "name": "Bubblewrapfun",
+  "category": "entertainers",
+  "area": "Gisborne",
+  "city": "Gisborne",
+  "description": "Gisborne business offering bouncy castles, pony cycles and bubble soccer for children's birthdays and other events. Ask about availability, areas covered and pricing.",
+  "website": "https://www.bubblewrapfun.co.nz",
+  "phone": "02102224329",
+  "address": "",
+  "id": 99
+ },
+ {
+  "name": "Rainbow Cake Kitchen",
+  "category": "cakes",
+  "area": "West Coast",
+  "city": "Westport",
+  "description": "Westport bakery listed by West Coast tourism as supplying bread, pies, sausage rolls, cakes and slices. Ask the shop whether they can make a cake for your party and how much notice they need.",
+  "website": "https://westcoast.co.nz/visit/operators/rainbow-cake-kitchen-ltd",
+  "phone": "03 789 7899",
+  "address": "76 Palmerston St, Westport",
+  "id": 100
  }
 ];
