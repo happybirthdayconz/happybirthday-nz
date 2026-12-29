@@ -40,3 +40,4 @@ Remember the weekly mix: 2 evergreen high-volume, 1 seasonal, 1 milestone or NZ-
 ## Done
 - Plan a kids' birthday party in NZ; cake ideas by age; venues in Auckland; teens; allergy-friendly food; budget; school holidays 2027; long weekends 2027; summer outdoor safety; turning five; wet-weather backup (all 2026-12-29)
 - 2026-12-29: 18th birthday party ideas NZ; birthday party planning checklist; how to choose a birthday caterer; dietary and cultural needs catering
+- 2026-12-29: hens party ideas NZ; stag do ideas NZ; hens and stag planning checklist
