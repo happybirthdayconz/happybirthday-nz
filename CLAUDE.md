@@ -1,0 +1,35 @@
+# Happy Birthday NZ: instructions for Claude
+
+Site: https://happybirthday.co.nz (Cloudflare Worker + static assets + D1). GitHub pushes to `main` deploy automatically.
+Owner: non-technical, NZ-based. Never ask them to run commands. Never print or request passwords or secrets.
+
+## Weekly content run (scheduled)
+
+Goal: publish 5 genuinely useful new guide pages per week (up to 10 only if every page meets the quality bar), based on what New Zealand parents are searching for and what is coming up in the next 4 to 8 weeks.
+
+### Steps
+1. `git pull`. Read `content/guides/*.json` (titles and slugs) so you never repeat a topic.
+2. Research trends with WebSearch (use the real current date). Look at: NZ school holiday and public holiday dates, seasonal events, popular kids' party themes and new film, game or toy releases, common questions parents ask about party planning in NZ. Pick topics with real search demand. Prefer practical "how to", checklists, comparisons, age-based ideas, themed parties and town or region guides.
+3. Write each page as `content/guides/<slug>.json` with fields: `slug`, `title`, `description` (max 175 characters), `category` (one of Planning, Ideas, Cakes, Food, Venues, Seasonal, Towns and regions, Entertainment), `published` (YYYY-MM-DD, today), `body` (HTML using only h2, h3, p, ul, ol, li, b, a). Do not include an h1 (the page adds it).
+4. Run `python3 tools/build_guides.py`. It rejects thin or malformed pages. Fix every problem it lists.
+5. Add the report (see below), commit, and push to `main`. Cloudflare deploys within minutes, and the site emails the owner the list of pages once they are live.
+
+### Quality bar (do not publish a page that fails any of these)
+- 600 to 1000 words, original, written for parents in New Zealand, plain NZ English, helpful before it is promotional.
+- Every factual claim must be something you checked from a reliable source during this run (official or business websites, government or council pages). If you cannot verify a fact, leave it out. No invented prices, opening hours, statistics, quotes or reviews. Prefer "ask the business" to guessing.
+- Name a specific business only if its own official page confirmed the detail. Do not copy text from any source. Write in your own words.
+- Health, allergy, safety and legal topics: general information only, tell readers to follow a doctor's or official advice, and mention 111 for emergencies where relevant.
+- Add at least two internal links, for example `<a href="/">Search the directory</a>`, `<a href="/regions/nelson">Nelson</a>` or `<a href="/guides/another-guide.html">another guide</a>`. Only link to guides that exist.
+- Do not use AI-sounding filler, keyword stuffing or near-duplicate pages (no "best X in <town>" pages that only swap the town name unless each has genuinely different local content).
+- If fewer than 5 topics clear the bar, publish fewer and say why in the report notes. Quality matters more than the number.
+- Do not change listings, secrets, admin code, ads or analytics. Only touch `content/guides/`, `public/guides/`, the guide block of `public/index.html` (via the build script), and `public/reports/`.
+
+### Report (this triggers the owner's email)
+Write `public/reports/latest.json` and a copy at `public/reports/<id>.json`:
+```json
+{"id": "2027-W02", "date": "11 January 2027", "pages": [{"title": "...", "url": "/guides/<slug>.html", "category": "Seasonal"}], "notes": "Topics chosen because ... Anything skipped or uncertain."}
+```
+`id` must be new each week (ISO week). Include only pages that are actually pushed. The site's hourly job emails the owner once every listed page returns a live response, so push the report in the same commit as the pages.
+
+### If something goes wrong
+Do not force-push. If the push fails, pull and retry once. If it still fails, stop and explain the problem in your final message so the owner sees it.

@@ -287,8 +287,35 @@ async function sitemap(env) {
   return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
 }
 
+
+/* ---------- weekly "new pages" email ---------- */
+// The weekly content run adds public/reports/latest.json. Once the pages in it are live, this emails the list to NOTIFY_EMAIL (once per report).
+async function sendContentReport(env) {
+  if (!env.EMAIL || !env.NOTIFY_EMAIL) return;
+  await init(env);
+  const res = await env.ASSETS.fetch(new Request(SITE + "/reports/latest.json"));
+  if (!res.ok) return;
+  let rep;
+  try { rep = await res.json(); } catch { return; }
+  if (!rep || !rep.id || !Array.isArray(rep.pages) || !rep.pages.length) return;
+  const done = await env.DB.prepare("SELECT v FROM meta WHERE k='last_report'").first();
+  if (done && done.v === String(rep.id)) return;
+  for (const pg of rep.pages) { // only email once every page really is live
+    const r = await app.fetch(new Request(SITE + new URL(pg.url, SITE).pathname, { headers: { "User-Agent": "HBNZ-bot liveness check" } }), env, { waitUntil() {} });
+    if (r.status < 200 || r.status >= 400) { console.log("Report waiting, page not live yet:", pg.url); return; }
+  }
+  const one = (s) => String(s ?? "").replace(/[\r\n]+/g, " ");
+  const lines = rep.pages.map((pg, i) => `${i + 1}. ${one(pg.title)}${pg.category ? " (" + one(pg.category) + ")" : ""}\n   ${SITE}${new URL(pg.url, SITE).pathname}`);
+  const text = [`${rep.pages.length} new pages are now live on happybirthday.co.nz${rep.date ? " (" + one(rep.date) + ")" : ""}.`, "", ...lines, "", rep.notes ? "Notes: " + one(rep.notes) : "", "", "To remove or change a page, tell Claude which one."].join("\n");
+  await env.EMAIL.send({ from: "notifications@happybirthday.co.nz", to: env.NOTIFY_EMAIL, subject: `Happy Birthday NZ: ${rep.pages.length} new pages published`, text });
+  await env.DB.prepare("INSERT OR REPLACE INTO meta (k,v) VALUES ('last_report',?)").bind(String(rep.id)).run();
+}
+
 /* ---------- router ---------- */
-export default {
+const app = {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(sendContentReport(env).catch((e) => console.error("Content report failed", e)));
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url), p = url.pathname, m = request.method;
     if (url.hostname === "www.happybirthday.co.nz") return Response.redirect(SITE + p + url.search, 301);
@@ -316,3 +343,5 @@ export default {
     }
   }
 };
+
+export default app;

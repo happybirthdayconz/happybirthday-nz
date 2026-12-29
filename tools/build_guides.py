@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Builds the guide pages from content/guides/*.json.
+
+Usage: python3 tools/build_guides.py
+Writes public/guides/<slug>.html, public/guides/index.html and the guide block on the homepage.
+Each JSON file needs: slug, title, description, category, published (YYYY-MM-DD), body (HTML).
+"""
+import json, glob, html, os, re, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "public", "guides")
+SITE = "https://happybirthday.co.nz"
+IMG = SITE + "/og.png"
+CATEGORIES = ["Planning", "Ideas", "Cakes", "Food", "Venues", "Seasonal", "Towns and regions", "Entertainment"]
+
+GTM_HEAD = """<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-KD7LKPSB');</script>"""
+GTM_BODY = '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KD7LKPSB" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>'
+ADS = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6290013689261991" crossorigin="anonymous"></script>'
+HEAD_TOP = '<!doctype html><html lang="en-NZ"><head><meta charset="utf-8">' + GTM_HEAD + '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css">'
+HDR = '</head><body>' + GTM_BODY + '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about.html">About</a><a class="btn" href="/submit.html">Add your business</a></nav></div></header>'
+FTR = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a><a href="/disclaimer.html">Disclaimer</a></div></footer></body></html>'
+SOCIAL = '<meta property="og:site_name" content="Happy Birthday NZ"><meta property="og:locale" content="en_NZ"><meta property="og:image" content="%s"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="%s">' % (IMG, IMG)
+
+
+def load():
+    guides, errors = [], []
+    for f in sorted(glob.glob(os.path.join(ROOT, "content", "guides", "*.json"))):
+        d = json.load(open(f, encoding="utf-8"))
+        name = os.path.basename(f)
+        for k in ("slug", "title", "description", "category", "published", "body"):
+            if not d.get(k):
+                errors.append(f"{name}: missing {k}")
+        if d.get("slug") and (not re.fullmatch(r"[a-z0-9-]+", d["slug"]) or d["slug"] + ".json" != name):
+            errors.append(f"{name}: slug must be lowercase letters, digits and hyphens and match the file name")
+        if d.get("category") not in CATEGORIES:
+            errors.append(f"{name}: category must be one of {CATEGORIES}")
+        if d.get("published") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d["published"]):
+            errors.append(f"{name}: published must be YYYY-MM-DD")
+        if d.get("description") and len(d["description"]) > 175:
+            errors.append(f"{name}: description is longer than 175 characters")
+        if re.search(r"<script|<iframe|onclick=|javascript:", d.get("body", ""), re.I):
+            errors.append(f"{name}: body must not contain scripts or iframes")
+        if len(re.sub(r"<[^>]+>", " ", d.get("body", "")).split()) < 450:
+            errors.append(f"{name}: body is under 450 words (too thin to publish)")
+        guides.append(d)
+    slugs = {g["slug"] for g in guides if g.get("slug")}
+    titles = [g.get("title", "").lower() for g in guides]
+    for t in set(titles):
+        if titles.count(t) > 1:
+            errors.append(f"duplicate title: {t}")
+    for g in guides:
+        for href in re.findall(r'href="/guides/([a-z0-9-]+)\.html"', g.get("body", "")):
+            if href not in slugs:
+                errors.append(f"{g.get('slug')}: link to missing guide /guides/{href}.html")
+    return guides, errors
+
+
+def page(g, guides):
+    url = f"{SITE}/guides/{g['slug']}.html"
+    t, d = html.escape(g["title"]), html.escape(g["description"], quote=True)
+    ld = json.dumps({"@context": "https://schema.org", "@type": "Article", "headline": g["title"], "description": g["description"],
+                     "datePublished": g["published"], "dateModified": g.get("modified", g["published"]), "mainEntityOfPage": url,
+                     "image": IMG, "author": {"@type": "Organization", "name": "Happy Birthday NZ"},
+                     "publisher": {"@type": "Organization", "name": "Happy Birthday NZ", "logo": {"@type": "ImageObject", "url": SITE + "/logo-mark.svg"}}}, ensure_ascii=False)
+    others = [x for x in guides if x["slug"] != g["slug"]]
+    others.sort(key=lambda x: (x["category"] != g["category"], x["published"]), reverse=False)
+    same = [x for x in others if x["category"] == g["category"]]
+    rest = [x for x in others if x["category"] != g["category"]]
+    related = (sorted(same, key=lambda x: x["published"], reverse=True) + sorted(rest, key=lambda x: x["published"], reverse=True))[:3]
+    rel = "".join(f'<li><a href="/guides/{x["slug"]}.html">{html.escape(x["title"])}</a></li>' for x in related)
+    when = g["published"]
+    return (HEAD_TOP + f'<title>{t} | HappyBirthday.co.nz</title><meta name="description" content="{d}"><link rel="canonical" href="{url}">'
+            f'<meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:type" content="article"><meta property="og:url" content="{url}">'
+            + SOCIAL + f'<script type="application/ld+json">{ld}</script>' + ADS + HDR +
+            f'<main class="wrap prose"><p class="crumb"><a href="/guides/">Guides</a> &middot; {html.escape(g["category"])}</p><h1>{t}</h1>'
+            f'<p class="meta">By the Happy Birthday NZ team &middot; Published {pretty(when)}</p>' + g["body"] +
+            f'<h2>More guides</h2><ul>{rel}</ul><p class="meta">General guidance only. Check details with each business before you book. See our <a href="/disclaimer.html">disclaimer</a>.</p></main>' + FTR)
+
+
+def pretty(iso):
+    y, m, d = iso.split("-")
+    months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    return f"{int(d)} {months[int(m) - 1]} {y}"
+
+
+def index(guides):
+    newest = sorted(guides, key=lambda g: (g["published"], g["slug"]), reverse=True)
+    sections = ""
+    for c in CATEGORIES:
+        items = [g for g in newest if g["category"] == c]
+        if not items:
+            continue
+        sections += f'<h2>{html.escape(c)}</h2><ul class="guides">' + "".join(
+            f'<li><a href="/guides/{g["slug"]}.html"><b>{html.escape(g["title"])}</b></a><br><span>{html.escape(g["description"])}</span></li>' for g in items) + "</ul>"
+    d = "Practical guides for planning a birthday in New Zealand: parties, cakes, food, venues and seasonal ideas."
+    return (HEAD_TOP + f'<title>Birthday party guides | HappyBirthday.co.nz</title><meta name="description" content="{d}"><link rel="canonical" href="{SITE}/guides/">'
+            f'<meta property="og:title" content="Birthday party guides | HappyBirthday.co.nz"><meta property="og:description" content="{d}"><meta property="og:type" content="website"><meta property="og:url" content="{SITE}/guides/">'
+            + SOCIAL + ADS + HDR +
+            f'<main class="wrap prose"><h1>Birthday party guides</h1><p class="lead">Practical, plain-English advice for planning a birthday in New Zealand.</p>{sections}</main>' + FTR)
+
+
+def home_block(guides):
+    newest = sorted(guides, key=lambda g: (g["published"], g["slug"]), reverse=True)[:6]
+    li = "".join(f'<li><a href="/guides/{g["slug"]}.html"><b>{html.escape(g["title"])}</b></a></li>' for g in newest)
+    return f'<!--guides-start--><section class="wrap"><h2>Party planning guides</h2><ul class="guides">{li}</ul><p><a href="/guides/">See all guides</a></p></section><!--guides-end-->'
+
+
+def main():
+    guides, errors = load()
+    if errors:
+        print("Fix these problems first:\n- " + "\n- ".join(errors))
+        sys.exit(1)
+    os.makedirs(OUT, exist_ok=True)
+    keep = {g["slug"] + ".html" for g in guides} | {"index.html"}
+    for f in os.listdir(OUT):
+        if f.endswith(".html") and f not in keep:
+            os.remove(os.path.join(OUT, f))
+    for g in guides:
+        open(os.path.join(OUT, g["slug"] + ".html"), "w", encoding="utf-8").write(page(g, guides))
+    open(os.path.join(OUT, "index.html"), "w", encoding="utf-8").write(index(guides))
+    p = os.path.join(ROOT, "public", "index.html")
+    s = open(p, encoding="utf-8").read()
+    block = home_block(guides)
+    if "<!--guides-start-->" in s:
+        s = re.sub(r"<!--guides-start-->.*?<!--guides-end-->", lambda m: block, s, flags=re.S)
+    else:
+        s = re.sub(r'<section class="wrap"><h2>Party planning guides</h2>.*?</ul></section>', lambda m: block, s, count=1, flags=re.S)
+    open(p, "w", encoding="utf-8").write(s)
+    print(f"Built {len(guides)} guides.")
+
+
+if __name__ == "__main__":
+    main()

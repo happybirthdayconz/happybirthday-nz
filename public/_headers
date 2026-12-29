@@ -3,3 +3,6 @@
   Referrer-Policy: strict-origin-when-cross-origin
 /admin.html
   X-Robots-Tag: noindex
+
+/reports/*
+  X-Robots-Tag: noindex
