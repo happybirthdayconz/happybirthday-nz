@@ -79,3 +79,5 @@ footer{padding:24px 0;font-size:.9rem;color:var(--muted)}
 .prose .lead{font-size:1.15rem;color:var(--muted)}.prose .meta{color:var(--muted);font-size:.92rem}.prose .crumb{margin:0 0 6px;font-size:.92rem}.prose ul{padding-left:1.2rem}.prose li{margin:8px 0}.guides{list-style:none;padding:0!important;display:grid;gap:14px}.guides li{background:#fff;border:2px solid var(--line,#eee);border-radius:14px;padding:14px 18px}.guides a{color:var(--ink);text-decoration:none}.guides a:hover{text-decoration:underline}
 
 .ad-slot:has(ins[data-ad-status=unfilled]){display:none}.tile{padding:16px 20px}
+
+.regionlinks{display:flex;flex-wrap:wrap;gap:10px}.regionlinks a,.others a{display:inline-block;padding:6px 14px;border:2px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-weight:600;font-size:.95rem}.regionlinks a:hover,.others a:hover{border-color:var(--accent)}.others a{margin:0 4px 8px 0;padding:4px 12px}.prose.wide{max-width:1050px}.prose .grid{margin:10px 0 20px}.grp{margin:22px 0 4px;font-size:1.15rem}.prose .empty{padding:18px 0}

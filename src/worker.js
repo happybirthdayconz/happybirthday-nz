@@ -1,4 +1,5 @@
 import SEED, { SEED_VERSION } from "./seed.js";
+import { REGIONS } from "./regions.js";
 
 const SITE = "https://happybirthday.co.nz";
 const CATS = { cakes: "Cake shops and bakers", venues: "Party venues", entertainers: "Entertainers and kids' shows", supplies: "Party supplies and decorations", food: "Party food and catering" };
@@ -144,8 +145,8 @@ async function adminStatus(request, env) {
 
 /* ---------- server-rendered pages ---------- */
 const HEAD = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css"><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6290013689261991" crossorigin="anonymous"></script>';
-const HEADER = '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/guides/">Guides</a><a href="/about.html">About</a><a class="btn" href="/submit.html">Add your business</a></nav></div></header>';
-const FOOTER = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/guides/">Guides</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a></div></footer>';
+const HEADER = '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about.html">About</a><a class="btn" href="/submit.html">Add your business</a></nav></div></header>';
+const FOOTER = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a></div></footer>';
 const html = (title, desc, body, extra = "", status = 200) => new Response(
   `<!doctype html><html lang="en-NZ"><head>${HEAD}<title>${esc(title)}</title><meta name="description" content="${esc(desc)}">${extra}</head><body>${HEADER}${body}${FOOTER}</body></html>`,
   { status, headers: { "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
@@ -161,15 +162,41 @@ async function detail(slug, env) {
   if (l.website) ld.url = l.website;
   if (l.phone) ld.telephone = l.phone;
   if (l.address) ld.address = l.address;
-  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a></p><article class="card big c-${esc(l.category)}"><h1>${esc(l.name)}</h1><span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<div class="ad-slot" data-slot="listing"></div><p class="note">Is this your business? <a href="/contact.html">Contact us</a> to update or remove this listing.</p></article></main><script src="/ads.js" defer></script>`;
+  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a>${REGIONS.find((x) => x.name === l.area) ? ` · <a href="/regions/${REGIONS.find((x) => x.name === l.area).slug}">${esc(l.area)}</a>` : ""}</p><article class="card big c-${esc(l.category)}"><h1>${esc(l.name)}</h1><span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<div class="ad-slot" data-slot="listing"></div><p class="note">Is this your business? <a href="/contact.html">Contact us</a> to update or remove this listing.</p></article></main><script src="/ads.js" defer></script>`;
   const extra = `<link rel="canonical" href="${SITE}/listing/${esc(l.slug)}"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
   return html(`${l.name} | ${CATS[l.category]} in ${l.area === "All of NZ" ? "New Zealand" : l.area}`, l.description.slice(0, 155), body, extra);
 }
 
+
+async function regionIndex() {
+  const body = `<main class="wrap prose"><h1>Birthday parties by region</h1><p class="lead">Pick your part of New Zealand to see party venues, cake makers, entertainers, supplies and food near you.</p><ul class="guides">${REGIONS.map((r) => `<li><a href="/regions/${r.slug}"><b>${esc(r.name)}</b></a><br><span>${esc(r.intro.split(". ")[0])}.</span></li>`).join("")}</ul></main>`;
+  return html("Birthday party businesses by region | HappyBirthday.co.nz", "Find birthday party venues, cake makers, entertainers, supplies and party food in every region of New Zealand.", body, `<link rel="canonical" href="${SITE}/regions/">`);
+}
+
+async function regionPage(slug, env) {
+  const r = REGIONS.find((x) => x.slug === slug);
+  if (!r) return html("Region not found | HappyBirthday.co.nz", "That region could not be found.", '<main class="wrap prose"><h1>Region not found</h1><p><a href="/regions/">See all regions</a>.</p></main>', '<meta name="robots" content="noindex">', 404);
+  const { results } = await env.DB.prepare("SELECT slug,name,category,area,city,description FROM listings WHERE status='approved' AND (area=? OR area='All of NZ') ORDER BY name COLLATE NOCASE").bind(r.name).all();
+  const local = results.filter((x) => x.area === r.name), national = results.filter((x) => x.area !== r.name);
+  const card = (x) => `<article class="card c-${esc(x.category)}"><h3><a href="/listing/${esc(x.slug)}">${esc(x.name)}</a></h3><span class="tag">${esc(CATS[x.category])}</span>${x.city ? `<span class="tag" style="background:#fff;color:var(--ink)">${esc(x.city)}</span>` : ""}<p>${esc(x.description)}</p></article>`;
+  const groups = Object.entries(CATS).map(([k, label]) => { const g = local.filter((x) => x.category === k); return g.length ? `<h3 class="grp">${esc(label)}</h3><div class="grid">${g.map(card).join("")}</div>` : ""; }).join("");
+  const listings = local.length ? groups : `<div class="empty"><h3>No listings in ${esc(r.name)} yet</h3><p>Run a birthday business here? <a href="/submit.html">Add your free listing</a> and be the first.</p></div>`;
+  const nat = national.length ? `<h2>Available across New Zealand</h2><p>These businesses serve ${esc(r.name)} as well as the rest of the country.</p><div class="grid">${national.map(card).join("")}</div>` : "";
+  const others = REGIONS.filter((x) => x.slug !== r.slug).map((x) => `<a href="/regions/${x.slug}">${esc(x.name)}</a>`).join(" · ");
+  const body = `<main class="wrap prose wide"><p class="crumbs"><a href="/regions/">All regions</a></p><h1>Birthday parties in ${esc(r.name)}</h1><p class="lead">${esc(r.intro)}</p><h2>Party ideas in ${esc(r.name)}</h2><ul>${r.ideas.map((i) => `<li>${esc(i)}</li>`).join("")}</ul><h2>Planning tip</h2><p>${esc(r.tip)}</p><h2>Businesses in ${esc(r.name)}</h2>${listings}${nat}<div class="ad-slot" data-slot="listing"></div><p class="note">See also our <a href="/guides/plan-a-kids-birthday-party-nz.html">guide to planning a kids’ party</a>. Details change, so check with each business before you book.</p><h2>Other regions</h2><p class="others">${others}</p></main><script src="/ads.js" defer></script>`;
+  return html(`Birthday parties in ${r.name} | Venues, cakes and entertainers`, `${r.intro}`.slice(0, 155), body, `<link rel="canonical" href="${SITE}/regions/${r.slug}">`);
+}
+
 async function sitemap(env) {
   const { results } = await env.DB.prepare("SELECT slug FROM listings WHERE status='approved' AND slug IS NOT NULL").all();
-  const urls = ["/", "/submit.html", "/about.html", "/contact.html", "/privacy.html", "/guides/", "/guides/plan-a-kids-birthday-party-nz.html", "/guides/birthday-cake-ideas-by-age.html", "/guides/birthday-party-venues-auckland.html", ...results.map((r) => "/listing/" + r.slug)];
-  const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls.map((u) => `<url><loc>${SITE}${u}</loc></url>`).join("") + "</urlset>";
+  // Guides are discovered automatically from the /guides/ index page, so new guides listed there join the sitemap by default.
+  let guides = [];
+  try {
+    const r = await env.ASSETS.fetch(new Request(SITE + "/guides/"));
+    if (r.ok) guides = [...new Set([...(await r.text()).matchAll(/href="(\/guides\/[a-z0-9-]+\.html)"/g)].map((m) => m[1]))];
+  } catch (e) {}
+  const urls = ["/", "/submit.html", "/about.html", "/contact.html", "/privacy.html", "/guides/", ...guides, "/regions/", ...REGIONS.map((r) => "/regions/" + r.slug), ...results.map((r) => "/listing/" + r.slug)];
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + [...new Set(urls)].map((u) => `<url><loc>${SITE}${u}</loc></url>`).join("") + "</urlset>";
   return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
 }
 
@@ -187,6 +214,8 @@ export default {
       if (p === "/api/admin/status" && m === "POST") return admin(request, env, () => adminStatus(request, env));
       if (p.startsWith("/api/")) return json({ error: "Not found." }, 404);
       if (p.startsWith("/listing/") && m === "GET") return detail(decodeURIComponent(p.slice(9)), env);
+      if ((p === "/regions" || p === "/regions/") && m === "GET") return regionIndex();
+      if (p.startsWith("/regions/") && m === "GET") return regionPage(decodeURIComponent(p.slice(9)).replace(/\/$/, ""), env);
       if (p === "/sitemap.xml") return sitemap(env);
       return env.ASSETS.fetch(request);
     } catch (e) {
