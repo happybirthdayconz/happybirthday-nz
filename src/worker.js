@@ -16,7 +16,8 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS listings (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE, name TEXT NOT NULL, category TEXT NOT NULL, area TEXT NOT NULL, city TEXT DEFAULT '', description TEXT NOT NULL, website TEXT DEFAULT '', phone TEXT DEFAULT '', address TEXT DEFAULT '', email TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at TEXT DEFAULT CURRENT_TIMESTAMP)",
   "CREATE INDEX IF NOT EXISTS idx_listings_status ON listings(status)",
   "CREATE TABLE IF NOT EXISTS rate_events (k TEXT, ts INTEGER)",
-  "CREATE TABLE IF NOT EXISTS removed (slug TEXT PRIMARY KEY)"
+  "CREATE TABLE IF NOT EXISTS removed (slug TEXT PRIMARY KEY)",
+  "CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT, topic TEXT, message TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)"
 ];
 let ready;
 function init(env) {
@@ -76,6 +77,31 @@ async function submit(request, env, ctx) {
   await env.DB.prepare("UPDATE listings SET slug=? WHERE id=?").bind(slugify(r.name) + "-" + id, id).run();
   await note(env, "sub:" + ip);
   ctx.waitUntil(notify(env, r));
+  return json({ ok: true });
+}
+
+
+/* ---------- contact form (stored in the database and emailed to NOTIFY_EMAIL) ---------- */
+const TOPICS = ["Question", "Correct or remove a listing", "Advertising or partnership", "Other"];
+async function contact(request, env, ctx) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  let d;
+  try { d = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  if (d.company_url) return json({ ok: true }); // honeypot
+  if (await tooMany(env, "msg:" + ip, 5, 3600)) return json({ error: "Too many messages from your connection. Please try again later." }, 429);
+  const c = (v, m) => String(v ?? "").trim().slice(0, m);
+  const m = { name: c(d.name, 100), email: c(d.email, 120), topic: TOPICS.includes(d.topic) ? d.topic : "Other", message: c(d.message, 2000) };
+  if (!m.name || m.message.length < 5) return json({ error: "Please enter your name and a message." }, 400);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m.email)) return json({ error: "Enter a valid email address." }, 400);
+  await env.DB.prepare("INSERT INTO messages (name,email,topic,message) VALUES (?,?,?,?)").bind(m.name, m.email, m.topic, m.message).run();
+  await note(env, "msg:" + ip);
+  ctx.waitUntil((async () => {
+    if (!env.EMAIL || !env.NOTIFY_EMAIL) return;
+    const one = (s) => String(s).replace(/[\r\n]+/g, " ");
+    try {
+      await env.EMAIL.send({ from: "notifications@happybirthday.co.nz", to: env.NOTIFY_EMAIL, subject: "Contact form: " + one(m.topic) + " from " + one(m.name).slice(0, 60), text: ["New message from the contact form.", "", "Name: " + one(m.name), "Email: " + one(m.email), "Topic: " + m.topic, "", m.message].join("\n") });
+    } catch (e) { console.error("Contact email failed", e); }
+  })());
   return json({ ok: true });
 }
 
@@ -208,6 +234,7 @@ export default {
       await init(env);
       if (p === "/api/listings" && m === "GET") return listings(env);
       if (p === "/api/submit" && m === "POST") return submit(request, env, ctx);
+      if (p === "/api/contact" && m === "POST") return contact(request, env, ctx);
       if (p === "/api/admin/listings" && m === "GET") return admin(request, env, () => adminList(url, env));
       if (p === "/api/admin/counts" && m === "GET") return admin(request, env, () => adminCounts(env));
       if (p === "/api/admin/delete" && m === "POST") return admin(request, env, () => adminDelete(request, env));
