@@ -138,7 +138,7 @@ async function submit(request, env, ctx) {
 
 
 /* ---------- contact form (stored in the database and emailed to NOTIFY_EMAIL) ---------- */
-const TOPICS = ["Question", "Correct or remove a listing", "Advertising or partnership", "Other"];
+const TOPICS = ["Question", "Claim or update my listing", "Correct or remove a listing", "Advertising or partnership", "Other"];
 async function contact(request, env, ctx) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   let d;
@@ -293,7 +293,7 @@ async function detail(slug, env, request, ctx) {
   if (l.website) ld.url = l.website;
   if (l.phone) ld.telephone = l.phone;
   if (l.address) ld.address = l.address;
-  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a>${REGIONS.find((x) => x.name === l.area) ? ` · <a href="/regions/${REGIONS.find((x) => x.name === l.area).slug}">${esc(l.area)}</a>` : ""}</p><article class="card big c-${esc(l.category)}"><h1>${esc(l.name)}</h1><span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<div class="ad-slot" data-slot="listing"></div><p class="note">Is this your business? <a href="/contact.html">Contact us</a> to update or remove this listing.</p></article></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
+  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a>${REGIONS.find((x) => x.name === l.area) ? ` · <a href="/regions/${REGIONS.find((x) => x.name === l.area).slug}">${esc(l.area)}</a>` : ""}</p><article class="card big c-${esc(l.category)}"><h1>${esc(l.name)}</h1><span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<div class="ad-slot" data-slot="listing"></div><p class="note">Is this your business? <a href="/contact.html?claim=${encodeURIComponent(l.slug)}" rel="nofollow">Claim this listing</a> to update the details, or ask us to remove it.</p></article></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
   const extra = `<link rel="canonical" href="${SITE}/listing/${esc(l.slug)}"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
   return html(`${l.name} | ${CATS[l.category]} in ${l.area === "All of NZ" ? "New Zealand" : l.area}`, l.description.slice(0, 155), body, extra);
 }
