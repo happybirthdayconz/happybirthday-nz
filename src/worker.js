@@ -31,6 +31,8 @@ function init(env) {
     // migration from the Auckland-only version: add a town/suburb column and move old areas into regions
     const cols = (await env.DB.prepare("PRAGMA table_info(listings)").all()).results;
     if (!cols.some((c) => c.name === "city")) await env.DB.prepare("ALTER TABLE listings ADD COLUMN city TEXT DEFAULT ''").run();
+    const fcols = (await env.DB.prepare("PRAGMA table_info(featured)").all()).results;
+    if (!fcols.some((c) => c.name === "until")) await env.DB.prepare("ALTER TABLE featured ADD COLUMN until TEXT").run();
     await env.DB.batch([
       env.DB.prepare("UPDATE listings SET area='All of NZ' WHERE name='The Party Room' AND area='All Auckland'"),
       env.DB.prepare("UPDATE listings SET city=area, area='Auckland' WHERE area IN ('Auckland Central','North Shore','West Auckland','South Auckland','East Auckland')"),
@@ -59,8 +61,10 @@ const note = (env, key) => env.DB.batch([
 ]);
 
 /* ---------- public API ---------- */
+// A listing is "featured" while its supporter year is current (until date in the future), or with no end date if set by hand.
+const PAID = "(f.slug IS NOT NULL AND (f.until IS NULL OR f.until>=date('now')))";
 async function listings(env) {
-  const { results } = await env.DB.prepare("SELECT slug,name,category,area,city,description,website,phone,address FROM listings WHERE status='approved' ORDER BY name COLLATE NOCASE").all();
+  const { results } = await env.DB.prepare(`SELECT l.slug,l.name,l.category,l.area,l.city,l.description,l.website,l.phone,l.address,${PAID} AS featured FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.status='approved' ORDER BY l.name COLLATE NOCASE`).all();
   return json(results, 200, { "Cache-Control": "public, max-age=60" });
 }
 
@@ -69,7 +73,7 @@ async function listings(env) {
 async function popular(env) {
   const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
   const { results } = await env.DB.prepare(
-    "SELECT l.slug,l.name,l.category,l.area,l.city,l.description, (f.slug IS NOT NULL) AS featured, COALESCE(v.t,0) AS views FROM listings l LEFT JOIN featured f ON f.slug=l.slug LEFT JOIN (SELECT slug, SUM(n) AS t FROM listing_events WHERE type='view' AND day>=? GROUP BY slug) v ON v.slug=l.slug WHERE l.status='approved' AND (f.slug IS NOT NULL OR COALESCE(v.t,0)>0) ORDER BY featured DESC, views DESC, l.name COLLATE NOCASE LIMIT 3"
+    `SELECT l.slug,l.name,l.category,l.area,l.city,l.description, ${PAID} AS featured, COALESCE(v.t,0) AS views FROM listings l LEFT JOIN featured f ON f.slug=l.slug LEFT JOIN (SELECT slug, SUM(n) AS t FROM listing_events WHERE type='view' AND day>=? GROUP BY slug) v ON v.slug=l.slug WHERE l.status='approved' AND (${PAID} OR COALESCE(v.t,0)>0) ORDER BY featured DESC, views DESC, l.name COLLATE NOCASE LIMIT 3`
   ).bind(since).all();
   return json(results.map(({ views, ...r }) => r), 200, { "Cache-Control": "public, max-age=300" });
 }
@@ -239,7 +243,7 @@ async function admin(request, env, run) {
 async function adminList(url, env) {
   const s = url.searchParams.get("status");
   if (!STATUSES.includes(s)) return json({ error: "Bad status." }, 400);
-  const { results } = await env.DB.prepare("SELECT id,name,category,area,city,description,website,phone,address,email,status,created_at FROM listings WHERE status=? ORDER BY id DESC LIMIT 200").bind(s).all();
+  const { results } = await env.DB.prepare("SELECT l.id,l.name,l.category,l.area,l.city,l.description,l.website,l.phone,l.address,l.email,l.status,l.created_at,f.until,(f.slug IS NOT NULL) AS isfeat FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.status=? ORDER BY l.id DESC LIMIT 200").bind(s).all();
   return json(results);
 }
 async function adminCounts(env) {
@@ -267,6 +271,23 @@ async function adminStatus(request, env) {
   return json({ ok: true });
 }
 
+// Admin: mark a listing as an early supporter for one year (adds to any time still remaining), or remove it.
+async function adminFeature(request, env) {
+  let d;
+  try { d = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  if (!Number.isInteger(d.id) || !["paid", "clear"].includes(d.action)) return json({ error: "Bad request." }, 400);
+  const row = await env.DB.prepare("SELECT slug FROM listings WHERE id=?").bind(d.id).first();
+  if (!row) return json({ error: "Not found." }, 404);
+  if (d.action === "clear") { await env.DB.prepare("DELETE FROM featured WHERE slug=?").bind(row.slug).run(); return json({ ok: true }); }
+  const cur = await env.DB.prepare("SELECT until FROM featured WHERE slug=?").bind(row.slug).first();
+  const today = new Date().toISOString().slice(0, 10);
+  const base = cur && cur.until && cur.until > today ? cur.until : today;
+  const t = new Date(base + "T00:00:00Z"); t.setUTCFullYear(t.getUTCFullYear() + 1);
+  const until = t.toISOString().slice(0, 10);
+  await env.DB.prepare("INSERT OR REPLACE INTO featured (slug, until) VALUES (?,?)").bind(row.slug, until).run();
+  return json({ ok: true, until });
+}
+
 /* ---------- server-rendered pages ---------- */
 const HEAD = '<meta charset="utf-8"><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({\'gtm.start\':new Date().getTime(),event:\'gtm.js\'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!=\'dataLayer\'?\'&l=\'+l:\'\';j.async=true;j.src=\'https://www.googletagmanager.com/gtm.js?id=\'+i+dl;f.parentNode.insertBefore(j,f);})(window,document,\'script\',\'dataLayer\',\'GTM-KD7LKPSB\');</script><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css"><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6290013689261991" crossorigin="anonymous"></script>';
 const HEADER = '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about.html">About</a><a class="btn" href="/submit.html">Add your business</a></nav></div></header>';
@@ -282,7 +303,7 @@ const html = (title, desc, body, extra = "", status = 200) => new Response(
   { status, headers: { "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
 
 async function detail(slug, env, request, ctx) {
-  const l = await env.DB.prepare("SELECT slug,name,category,area,city,description,website,phone,address FROM listings WHERE slug=? AND status='approved'").bind(slug).first();
+  const l = await env.DB.prepare(`SELECT l.slug,l.name,l.category,l.area,l.city,l.description,l.website,l.phone,l.address,${PAID} AS featured FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.slug=? AND l.status='approved'`).bind(slug).first();
   if (!l) return html("Listing not found | HappyBirthday.co.nz", "That listing could not be found.", '<main class="wrap prose"><h1>Listing not found</h1><p>It may have been removed. <a href="/">Browse all listings</a>.</p></main>', '<meta name="robots" content="noindex">', 404);
   if (request && ctx) ctx.waitUntil(countView(request, env, l.slug));
   const facts = [];
@@ -293,7 +314,7 @@ async function detail(slug, env, request, ctx) {
   if (l.website) ld.url = l.website;
   if (l.phone) ld.telephone = l.phone;
   if (l.address) ld.address = l.address;
-  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a>${REGIONS.find((x) => x.name === l.area) ? ` · <a href="/regions/${REGIONS.find((x) => x.name === l.area).slug}">${esc(l.area)}</a>` : ""}</p><article class="card big c-${esc(l.category)}"><h1>${esc(l.name)}</h1><span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<div class="ad-slot" data-slot="listing"></div><p class="note">Is this your business? <a href="/contact.html?claim=${encodeURIComponent(l.slug)}" rel="nofollow">Claim this listing</a> to update the details, or ask us to remove it.</p></article></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
+  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a>${REGIONS.find((x) => x.name === l.area) ? ` · <a href="/regions/${REGIONS.find((x) => x.name === l.area).slug}">${esc(l.area)}</a>` : ""}</p><article class="card big c-${esc(l.category)}${l.featured ? " feat" : ""}"><h1>${esc(l.name)}</h1>${l.featured ? '<span class="tag star">Early supporter</span>' : ""}<span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<div class="ad-slot" data-slot="listing"></div><p class="note">Is this your business? <a href="/contact.html?claim=${encodeURIComponent(l.slug)}" rel="nofollow">Claim this listing</a> to update the details, or ask us to remove it. <a href="/for-businesses.html">Find out about the early supporter listing</a>.</p></article></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
   const extra = `<link rel="canonical" href="${SITE}/listing/${esc(l.slug)}"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
   return html(`${l.name} | ${CATS[l.category]} in ${l.area === "All of NZ" ? "New Zealand" : l.area}`, l.description.slice(0, 155), body, extra);
 }
@@ -314,10 +335,10 @@ const REGION_CATS = Object.keys(CAT_INFO);
 async function regionCategoryPage(regionSlug, cat, env) {
   const r = REGIONS.find((x) => x.slug === regionSlug), info = CAT_INFO[cat];
   if (!r || !info) return html("Page not found | HappyBirthday.co.nz", "That page could not be found.", '<main class="wrap prose"><h1>Page not found</h1><p><a href="/regions/">See all regions</a>.</p></main>', '<meta name="robots" content="noindex">', 404);
-  const { results } = await env.DB.prepare("SELECT slug,name,category,area,city,description FROM listings WHERE status='approved' AND category=? AND (area=? OR area='All of NZ') ORDER BY name COLLATE NOCASE").bind(cat, r.name).all();
+  const { results } = await env.DB.prepare(`SELECT l.slug,l.name,l.category,l.area,l.city,l.description,${PAID} AS featured FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.status='approved' AND l.category=? AND (l.area=? OR l.area='All of NZ') ORDER BY l.name COLLATE NOCASE`).bind(cat, r.name).all();
   const local = results.filter((x) => x.area === r.name), national = results.filter((x) => x.area !== r.name);
   const label = CATS[cat], url = `${SITE}/regions/${r.slug}/${cat}`, indexable = local.length >= MIN_INDEXABLE;
-  const card = (x) => `<article class="card c-${esc(x.category)}"><h3><a href="/listing/${esc(x.slug)}" data-track="card" data-slug="${esc(x.slug)}">${esc(x.name)}</a></h3>${x.city ? `<span class="tag" style="background:#fff;color:var(--ink)">${esc(x.city)}</span>` : ""}<p>${esc(x.description)}</p></article>`;
+  const card = (x) => `<article class="card c-${esc(x.category)}${x.featured ? " feat" : ""}"><h3><a href="/listing/${esc(x.slug)}" data-track="card" data-slug="${esc(x.slug)}">${esc(x.name)}</a></h3>${x.featured ? '<span class="tag star">Early supporter</span>' : ""}${x.city ? `<span class="tag" style="background:#fff;color:var(--ink)">${esc(x.city)}</span>` : ""}<p>${esc(x.description)}</p></article>`;
   const towns = [...new Set(local.map((x) => x.city).filter(Boolean))].sort();
   const lead = local.length
     ? `We list ${local.length} ${info.singular}${local.length === 1 ? "" : "s"} in ${esc(r.name)}${towns.length ? `, including in ${esc(towns.slice(0, 6).join(", "))}` : ""}.`
@@ -347,9 +368,9 @@ async function regionIndex() {
 async function regionPage(slug, env) {
   const r = REGIONS.find((x) => x.slug === slug);
   if (!r) return html("Region not found | HappyBirthday.co.nz", "That region could not be found.", '<main class="wrap prose"><h1>Region not found</h1><p><a href="/regions/">See all regions</a>.</p></main>', '<meta name="robots" content="noindex">', 404);
-  const { results } = await env.DB.prepare("SELECT slug,name,category,area,city,description FROM listings WHERE status='approved' AND (area=? OR area='All of NZ') ORDER BY name COLLATE NOCASE").bind(r.name).all();
+  const { results } = await env.DB.prepare(`SELECT l.slug,l.name,l.category,l.area,l.city,l.description,${PAID} AS featured FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.status='approved' AND (l.area=? OR l.area='All of NZ') ORDER BY l.name COLLATE NOCASE`).bind(r.name).all();
   const local = results.filter((x) => x.area === r.name), national = results.filter((x) => x.area !== r.name);
-  const card = (x) => `<article class="card c-${esc(x.category)}"><h3><a href="/listing/${esc(x.slug)}" data-track="card" data-slug="${esc(x.slug)}">${esc(x.name)}</a></h3><span class="tag">${esc(CATS[x.category])}</span>${x.city ? `<span class="tag" style="background:#fff;color:var(--ink)">${esc(x.city)}</span>` : ""}<p>${esc(x.description)}</p></article>`;
+  const card = (x) => `<article class="card c-${esc(x.category)}${x.featured ? " feat" : ""}"><h3><a href="/listing/${esc(x.slug)}" data-track="card" data-slug="${esc(x.slug)}">${esc(x.name)}</a></h3><span class="tag">${esc(CATS[x.category])}</span>${x.featured ? '<span class="tag star">Early supporter</span>' : ""}${x.city ? `<span class="tag" style="background:#fff;color:var(--ink)">${esc(x.city)}</span>` : ""}<p>${esc(x.description)}</p></article>`;
   const groups = Object.entries(CATS).map(([k, label]) => { const g = local.filter((x) => x.category === k); return g.length ? `<h3 class="grp">${esc(label)}</h3><div class="grid">${g.map(card).join("")}</div>` : ""; }).join("");
   const listings = local.length ? groups : `<div class="empty"><h3>No listings in ${esc(r.name)} yet</h3><p>Run a birthday business here? <a href="/submit.html">Add your free listing</a> and be the first.</p></div>`;
   const catLinks = Object.keys(CAT_INFO).map((c) => { const n = local.filter((x) => x.category === c).length; return n ? `<a href="/regions/${r.slug}/${c}">${esc(CATS[c])} (${n})</a>` : ""; }).filter(Boolean).join(" · ");
@@ -369,7 +390,7 @@ async function sitemap(env) {
   } catch (e) {}
   const combos = (await env.DB.prepare("SELECT area, category, COUNT(*) AS n FROM listings WHERE status='approved' GROUP BY area, category").all()).results;
   const comboUrls = combos.filter((c) => c.n >= MIN_INDEXABLE).map((c) => { const r = REGIONS.find((x) => x.name === c.area); return r && CAT_INFO[c.category] ? `/regions/${r.slug}/${c.category}` : null; }).filter(Boolean);
-  const urls = ["/", "/submit.html", "/about.html", "/contact.html", "/privacy.html", "/disclaimer.html", "/guides/", ...guides, "/regions/", ...REGIONS.map((r) => "/regions/" + r.slug), ...comboUrls, ...results.map((r) => "/listing/" + r.slug)];
+  const urls = ["/", "/submit.html", "/about.html", "/contact.html", "/privacy.html", "/disclaimer.html", "/for-businesses.html", "/guides/", ...guides, "/regions/", ...REGIONS.map((r) => "/regions/" + r.slug), ...comboUrls, ...results.map((r) => "/listing/" + r.slug)];
   const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + [...new Set(urls)].map((u) => `<url><loc>${SITE}${u}</loc></url>`).join("") + "</urlset>";
   return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
 }
@@ -419,6 +440,7 @@ const app = {
       if (p === "/api/admin/listings" && m === "GET") return admin(request, env, () => adminList(url, env));
       if (p === "/api/admin/counts" && m === "GET") return admin(request, env, () => adminCounts(env));
       if (p === "/api/admin/delete" && m === "POST") return admin(request, env, () => adminDelete(request, env));
+      if (p === "/api/admin/feature" && m === "POST") return admin(request, env, () => adminFeature(request, env));
       if (p === "/api/admin/status" && m === "POST") return admin(request, env, () => adminStatus(request, env));
       if (p.startsWith("/api/")) return json({ error: "Not found." }, 404);
       if (p.startsWith("/listing/") && m === "GET") return detail(decodeURIComponent(p.slice(9)), env, request, ctx);
