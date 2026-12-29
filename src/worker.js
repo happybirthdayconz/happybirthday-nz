@@ -22,6 +22,9 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS listing_events (slug TEXT, day TEXT, type TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (slug, day, type))",
   "CREATE TABLE IF NOT EXISTS listing_views (slug TEXT, day TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (slug, day))",
   "CREATE TABLE IF NOT EXISTS featured (slug TEXT PRIMARY KEY)",
+  "CREATE TABLE IF NOT EXISTS listing_extra (slug TEXT PRIMARY KEY, long_desc TEXT DEFAULT '', hours TEXT DEFAULT '', facebook TEXT DEFAULT '', instagram TEXT DEFAULT '')",
+  "CREATE TABLE IF NOT EXISTS listing_photos (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL, data BLOB NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)",
+  "CREATE INDEX IF NOT EXISTS idx_photos_slug ON listing_photos (slug)",
   "CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT, topic TEXT, message TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)"
 ];
 let ready;
@@ -259,7 +262,7 @@ async function adminDelete(request, env) {
   const row = await env.DB.prepare("SELECT slug FROM listings WHERE id=?").bind(d.id).first();
   if (!row) return json({ error: "Listing not found." }, 404);
   const ops = [env.DB.prepare("DELETE FROM listings WHERE id=?").bind(d.id)];
-  if (row.slug) ops.unshift(env.DB.prepare("INSERT OR IGNORE INTO removed (slug) VALUES (?)").bind(row.slug)); // stops starting listings coming back later
+  if (row.slug) ops.unshift(env.DB.prepare("INSERT OR IGNORE INTO removed (slug) VALUES (?)").bind(row.slug), env.DB.prepare("DELETE FROM featured WHERE slug=?").bind(row.slug), env.DB.prepare("DELETE FROM listing_extra WHERE slug=?").bind(row.slug), env.DB.prepare("DELETE FROM listing_photos WHERE slug=?").bind(row.slug)); // "removed" stops starting listings coming back later
   await env.DB.batch(ops);
   return json({ ok: true });
 }
@@ -288,6 +291,96 @@ async function adminFeature(request, env) {
   return json({ ok: true, until });
 }
 
+/* ---------- supporter details: photos, longer description, hours, social links; email instructions ---------- */
+const MAX_PHOTOS = 5, MAX_PHOTO_BYTES = 400000;
+async function slugOf(env, id) {
+  if (!Number.isInteger(id)) return null;
+  const r = await env.DB.prepare("SELECT slug FROM listings WHERE id=?").bind(id).first();
+  return r && r.slug ? r.slug : null;
+}
+async function adminExtraGet(url, env) {
+  const slug = await slugOf(env, Number(url.searchParams.get("id")));
+  if (!slug) return json({ error: "Not found." }, 404);
+  const x = (await env.DB.prepare("SELECT long_desc,hours,facebook,instagram FROM listing_extra WHERE slug=?").bind(slug).first()) || { long_desc: "", hours: "", facebook: "", instagram: "" };
+  const ph = (await env.DB.prepare("SELECT id FROM listing_photos WHERE slug=? ORDER BY id").bind(slug).all()).results.map((r) => r.id);
+  return json({ ...x, photos: ph, max: MAX_PHOTOS });
+}
+async function adminExtraSave(request, env) {
+  let d;
+  try { d = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  const slug = await slugOf(env, d.id);
+  if (!slug) return json({ error: "Not found." }, 404);
+  const c = (v, m) => String(v ?? "").trim().slice(0, m);
+  const link = (v) => { const t = c(v, 200); if (!t) return ""; try { const u = new URL(t); return u.protocol === "https:" ? u.href : null; } catch { return null; } };
+  const fb = link(d.facebook), ig = link(d.instagram);
+  if (fb === null || ig === null) return json({ error: "Facebook and Instagram links must start with https://" }, 400);
+  await env.DB.prepare("INSERT OR REPLACE INTO listing_extra (slug,long_desc,hours,facebook,instagram) VALUES (?,?,?,?,?)").bind(slug, c(d.long_desc, 1500), c(d.hours, 300), fb, ig).run();
+  return json({ ok: true });
+}
+async function adminPhotoAdd(request, env, url) {
+  const slug = await slugOf(env, Number(url.searchParams.get("id")));
+  if (!slug) return json({ error: "Not found." }, 404);
+  const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM listing_photos WHERE slug=?").bind(slug).first()).n;
+  if (n >= MAX_PHOTOS) return json({ error: "That listing already has " + MAX_PHOTOS + " photos. Delete one first." }, 400);
+  const buf = await request.arrayBuffer();
+  const b = new Uint8Array(buf);
+  if (b.length < 1000 || b.length > MAX_PHOTO_BYTES) return json({ error: "Photo is the wrong size." }, 400);
+  if (!(b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff)) return json({ error: "Only JPEG photos are accepted." }, 400);
+  const r = await env.DB.prepare("INSERT INTO listing_photos (slug,data) VALUES (?,?)").bind(slug, buf).run();
+  return json({ ok: true, id: r.meta.last_row_id });
+}
+async function adminPhotoDelete(request, env) {
+  let d;
+  try { d = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  if (!Number.isInteger(d.photo)) return json({ error: "Bad request." }, 400);
+  await env.DB.prepare("DELETE FROM listing_photos WHERE id=?").bind(d.photo).run();
+  return json({ ok: true });
+}
+async function photo(id, env) {
+  const r = /^\d{1,9}$/.test(id) ? await env.DB.prepare("SELECT data FROM listing_photos WHERE id=?").bind(Number(id)).first() : null;
+  if (!r) return new Response("Not found", { status: 404 });
+  return new Response(new Uint8Array(r.data), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" } });
+}
+function supporterEmail(l, until, to) {
+  const lines = [
+    "Hi,", "",
+    "Thank you for becoming an early supporter of HappyBirthday.co.nz. Your listing for \"" + l.name + "\" is now highlighted" + (until ? " until " + until : "") + ".", "",
+    "To finish your page, please reply to this email with the following. Everything is optional, and you can send just some of it.", "",
+    "1. PHOTOS (up to " + MAX_PHOTOS + ")",
+    "   - JPEG or PNG, landscape if possible, at least 1000 pixels wide.",
+    "   - Photos of your products, venue or work are best.",
+    "   - Please do not send photos with identifiable children in them unless you have the parents' permission.",
+    "   - By sending photos you confirm that they are yours, or that you have permission to use them, and that we may show them on our site.", "",
+    "2. A LONGER DESCRIPTION (up to about 1,500 characters)",
+    "   What you offer, who it suits, how far you travel or deliver, and how much notice you need. Please keep prices out unless you are happy to keep them updated.", "",
+    "3. OPENING HOURS OR AVAILABILITY (one or two lines)", "",
+    "4. YOUR FACEBOOK AND INSTAGRAM LINKS (optional)", "",
+    "We will add these to your page and let you know when they are live. We may shorten or tidy the wording, and we will not add anything that looks inaccurate.", "",
+    "To change your phone number, website or address, just tell us in your reply.", "",
+    "Your highlight runs for 12 months. We will email you before it ends so you can choose whether to renew.", "",
+    "Please never send us card numbers or passwords.", "",
+    "Thanks again,", "HappyBirthday.co.nz"
+  ];
+  return { subject: "Your HappyBirthday.co.nz early supporter listing: send us your photos", text: lines.join("\n"), to };
+}
+async function adminSendInstructions(request, env) {
+  let d;
+  try { d = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  const to = String(d.to || "").trim().slice(0, 120);
+  if (!/^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/.test(to)) return json({ error: "Enter one valid email address." }, 400);
+  const l = Number.isInteger(d.id) ? await env.DB.prepare("SELECT l.name,l.slug,f.until FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.id=?").bind(d.id).first() : null;
+  if (!l) return json({ error: "Listing not found." }, 404);
+  const m = supporterEmail(l, l.until, to);
+  if (!env.EMAIL) return json({ error: "Email sending is not set up.", subject: m.subject, text: m.text }, 502);
+  try {
+    await env.EMAIL.send({ from: "notifications@happybirthday.co.nz", to, subject: m.subject, text: m.text });
+    return json({ ok: true });
+  } catch (e) {
+    console.error("Supporter email failed", e);
+    return json({ error: "The email could not be sent from the site (it may only be allowed to email your own address).", subject: m.subject, text: m.text }, 502);
+  }
+}
+
 /* ---------- server-rendered pages ---------- */
 const HEAD = '<meta charset="utf-8"><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({\'gtm.start\':new Date().getTime(),event:\'gtm.js\'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!=\'dataLayer\'?\'&l=\'+l:\'\';j.async=true;j.src=\'https://www.googletagmanager.com/gtm.js?id=\'+i+dl;f.parentNode.insertBefore(j,f);})(window,document,\'script\',\'dataLayer\',\'GTM-KD7LKPSB\');</script><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css"><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6290013689261991" crossorigin="anonymous"></script>';
 const HEADER = '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about.html">About</a><a class="btn" href="/submit.html">Add your business</a></nav></div></header>';
@@ -314,7 +407,17 @@ async function detail(slug, env, request, ctx) {
   if (l.website) ld.url = l.website;
   if (l.phone) ld.telephone = l.phone;
   if (l.address) ld.address = l.address;
-  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a>${REGIONS.find((x) => x.name === l.area) ? ` · <a href="/regions/${REGIONS.find((x) => x.name === l.area).slug}">${esc(l.area)}</a>` : ""}</p><article class="card big c-${esc(l.category)}${l.featured ? " feat" : ""}"><h1>${esc(l.name)}</h1>${l.featured ? '<span class="tag star">Early supporter</span>' : ""}<span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<div class="ad-slot" data-slot="listing"></div><p class="note">Is this your business? <a href="/contact.html?claim=${encodeURIComponent(l.slug)}" rel="nofollow">Claim this listing</a> to update the details, or ask us to remove it. <a href="/for-businesses.html">Find out about the early supporter listing</a>.</p></article></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
+  let extra2 = "";
+  if (l.featured) {
+    const x = await env.DB.prepare("SELECT long_desc,hours,facebook,instagram FROM listing_extra WHERE slug=?").bind(l.slug).first();
+    const ph = (await env.DB.prepare("SELECT id FROM listing_photos WHERE slug=? ORDER BY id LIMIT 5").bind(l.slug).all()).results;
+    if (ph.length) extra2 += `<div class="gallery">${ph.map((p, i) => `<img src="/photo/${p.id}" alt="${esc(l.name)} photo ${i + 1}" loading="lazy" decoding="async">`).join("")}</div>`;
+    if (x && x.long_desc) extra2 += x.long_desc.split(/\n{2,}/).map((t) => `<p>${esc(t).replace(/\n/g, "<br>")}</p>`).join("");
+    if (x && x.hours) extra2 += `<p><b>Hours or availability:</b> ${esc(x.hours)}</p>`;
+    const soc = [["Facebook", x && x.facebook], ["Instagram", x && x.instagram]].filter(([, u]) => /^https:\/\//.test(u || ""));
+    if (soc.length) extra2 += `<p>${soc.map(([n, u]) => `<a href="${esc(u)}" rel="noopener nofollow" target="_blank">${n}</a>`).join(" · ")}</p>`;
+  }
+  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a>${REGIONS.find((x) => x.name === l.area) ? ` · <a href="/regions/${REGIONS.find((x) => x.name === l.area).slug}">${esc(l.area)}</a>` : ""}</p><article class="card big c-${esc(l.category)}${l.featured ? " feat" : ""}"><h1>${esc(l.name)}</h1>${l.featured ? '<span class="tag star">Early supporter</span>' : ""}<span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${extra2}${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<div class="ad-slot" data-slot="listing"></div><p class="note">Is this your business? <a href="/contact.html?claim=${encodeURIComponent(l.slug)}" rel="nofollow">Claim this listing</a> to update the details, or ask us to remove it. <a href="/for-businesses.html">Find out about the early supporter listing</a>.</p></article></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
   const extra = `<link rel="canonical" href="${SITE}/listing/${esc(l.slug)}"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
   return html(`${l.name} | ${CATS[l.category]} in ${l.area === "All of NZ" ? "New Zealand" : l.area}`, l.description.slice(0, 155), body, extra);
 }
@@ -440,6 +543,12 @@ const app = {
       if (p === "/api/admin/listings" && m === "GET") return admin(request, env, () => adminList(url, env));
       if (p === "/api/admin/counts" && m === "GET") return admin(request, env, () => adminCounts(env));
       if (p === "/api/admin/delete" && m === "POST") return admin(request, env, () => adminDelete(request, env));
+      if (p === "/api/admin/extra" && m === "GET") return admin(request, env, () => adminExtraGet(url, env));
+      if (p === "/api/admin/extra" && m === "POST") return admin(request, env, () => adminExtraSave(request, env));
+      if (p === "/api/admin/photo" && m === "POST") return admin(request, env, () => adminPhotoAdd(request, env, url));
+      if (p === "/api/admin/photo-delete" && m === "POST") return admin(request, env, () => adminPhotoDelete(request, env));
+      if (p === "/api/admin/email-instructions" && m === "POST") return admin(request, env, () => adminSendInstructions(request, env));
+      if (p.startsWith("/photo/") && m === "GET") return photo(p.slice(7), env);
       if (p === "/api/admin/feature" && m === "POST") return admin(request, env, () => adminFeature(request, env));
       if (p === "/api/admin/status" && m === "POST") return admin(request, env, () => adminStatus(request, env));
       if (p.startsWith("/api/")) return json({ error: "Not found." }, 404);

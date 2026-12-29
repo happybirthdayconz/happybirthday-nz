@@ -5,7 +5,7 @@ const CATS={cakes:"Cake shops and bakers",venues:"Party venues",entertainers:"En
 let pw=sessionStorage.getItem("hbpw")||"",tab="pending";
 const $=id=>document.getElementById(id);
 const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
-async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{"Authorization":"Bearer "+pw,"Content-Type":"application/json"}});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Request failed");return j}
+async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{"Authorization":"Bearer "+pw,"Content-Type":"application/json"}});const j=await r.json().catch(()=>({}));if(!r.ok){const er=new Error(j.error||"Request failed");er.data=j;throw er}return j}
 function show(on){$("login").hidden=on;$("panel").hidden=!on}
 function tabs(){document.querySelectorAll("[data-s]").forEach(b=>b.className="btn"+(b.dataset.s===tab?"":" ghost"));$("statsBtn").className="btn"+(tab==="stats"?"":" ghost")}
 async function del(id){try{await api("/api/admin/delete",{method:"POST",body:JSON.stringify({id})});load()}catch(e){alert(e.message)}}
@@ -19,11 +19,32 @@ rows.forEach(r=>{const c=el("div",null,"row");c.appendChild(el("h3",r.name));
 c.appendChild(el("p",(CATS[r.category]||r.category)+", "+(r.city?r.city+", ":"")+r.area,"meta"));c.appendChild(el("p",r.description));
 [["Website",r.website],["Phone",r.phone],["Address",r.address],["Email (private)",r.email],["Submitted",r.created_at]].forEach(([k,v])=>{if(v)c.appendChild(el("p",k+": "+v,"meta"))});
 const a=el("div",null,"actions");const b=(t,s,g)=>{const x=el("button",t,"btn"+(g?" ghost":""));x.type="button";x.onclick=()=>set(r.id,s);a.appendChild(x)};
-if(tab==="pending"){b("Approve","approved");b("Reject","rejected",1)}else if(tab==="approved"){b("Remove","rejected",1);if(r.isfeat)c.appendChild(el("p","Early supporter"+(r.until?" until "+r.until:" (no end date)"),"meta"));const f=(t,act,g)=>{const x=el("button",t,"btn"+(g?" ghost":""));x.type="button";x.onclick=async()=>{try{await api("/api/admin/feature",{method:"POST",body:JSON.stringify({id:r.id,action:act})});load()}catch(e){alert(e.message)}};a.appendChild(x)};f(r.isfeat?"Extend 1 year":"Mark paid (1 year)","paid");if(r.isfeat)f("Remove supporter","clear",1)}else{b("Restore","pending")}
+if(tab==="pending"){b("Approve","approved");b("Reject","rejected",1)}else if(tab==="approved"){b("Remove","rejected",1);if(r.isfeat)c.appendChild(el("p","Early supporter"+(r.until?" until "+r.until:" (no end date)"),"meta"));const f=(t,act,g)=>{const x=el("button",t,"btn"+(g?" ghost":""));x.type="button";x.onclick=async()=>{try{await api("/api/admin/feature",{method:"POST",body:JSON.stringify({id:r.id,action:act})});load()}catch(e){alert(e.message)}};a.appendChild(x)};f(r.isfeat?"Extend 1 year":"Mark paid (1 year)","paid");if(r.isfeat){f("Remove supporter","clear",1);const em=el("button","Email instructions","btn ghost");em.type="button";em.onclick=()=>emailInstr(r);a.appendChild(em);const dt=el("button","Photos and details","btn ghost");dt.type="button";dt.onclick=()=>details(r,c,dt);a.appendChild(dt)}}else{b("Restore","pending")}
 const d=el("button","Delete permanently","btn ghost");d.type="button";d.onclick=()=>{if(confirm("Delete \""+r.name+"\" permanently? This cannot be undone."))del(r.id)};a.appendChild(d);
 c.appendChild(a);list.appendChild(c)})}
 catch(e){show(false);sessionStorage.removeItem("hbpw");$("lmsg").className="msg err";$("lmsg").textContent=e.message}}
 
+
+async function emailInstr(r){const to=(prompt("Send the photo and details instructions for \""+r.name+"\" to which email address?")||"").trim();if(!to)return;
+try{await api("/api/admin/email-instructions",{method:"POST",body:JSON.stringify({id:r.id,to})});alert("Email sent to "+to+".")}
+catch(e){const j=e.data||{};if(j.text&&confirm(e.message+"\n\nOpen the email in your own email program instead?"))location.href="mailto:"+encodeURIComponent(to)+"?subject="+encodeURIComponent(j.subject)+"&body="+encodeURIComponent(j.text);else if(!j.text)alert(e.message)}}
+async function details(r,card,btn){const old=card.querySelector(".subpanel");if(old){old.remove();return}
+const box=el("div",null,"subpanel");card.appendChild(box);box.textContent="Loading...";
+let x;try{x=await api("/api/admin/extra?id="+r.id)}catch(e){box.textContent=e.message;return}
+box.textContent="";
+const field=(label,key,area,ph)=>{const l=el("label",label);const i=document.createElement(area?"textarea":"input");if(area)i.rows=5;else i.type="text";i.value=x[key]||"";i.placeholder=ph||"";l.appendChild(i);box.appendChild(l);return i};
+const ld=field("Longer description (up to 1500 characters)","long_desc",1),hr=field("Hours or availability","hours"),fb=field("Facebook link (https://...)","facebook"),ig=field("Instagram link (https://...)","instagram");
+const msg=el("p","","meta");
+const save=el("button","Save details","btn");save.type="button";save.onclick=async()=>{try{await api("/api/admin/extra",{method:"POST",body:JSON.stringify({id:r.id,long_desc:ld.value,hours:hr.value,facebook:fb.value,instagram:ig.value})});msg.textContent="Saved."}catch(e){msg.textContent=e.message}};
+box.appendChild(save);
+const th=el("div",null,"thumbs");
+const draw=()=>{th.textContent="";x.photos.forEach(id=>{const d=el("div");const im=document.createElement("img");im.src="/photo/"+id;d.appendChild(im);const rm=el("button","Delete","btn ghost");rm.type="button";rm.onclick=async()=>{if(!confirm("Delete this photo?"))return;try{await api("/api/admin/photo-delete",{method:"POST",body:JSON.stringify({photo:id})});x.photos=x.photos.filter(v=>v!==id);draw()}catch(e){msg.textContent=e.message}};d.appendChild(rm);th.appendChild(d)})};draw();
+box.appendChild(el("p","Photos (up to "+x.max+"). They are shrunk automatically before upload.","meta"));box.appendChild(th);
+const fi=document.createElement("input");fi.type="file";fi.accept="image/jpeg,image/png,image/webp";fi.multiple=true;box.appendChild(fi);
+fi.onchange=async()=>{for(const f of fi.files){if(x.photos.length>=x.max){msg.textContent="Photo limit reached.";break}
+try{const blob=await shrink(f);const res=await fetch("/api/admin/photo?id="+r.id,{method:"POST",headers:{"Authorization":"Bearer "+pw,"Content-Type":"image/jpeg"},body:blob});const j=await res.json().catch(()=>({}));if(!res.ok)throw new Error(j.error||"Upload failed");x.photos.push(j.id);draw();msg.textContent="Photo added."}catch(e){msg.textContent=f.name+": "+e.message}}fi.value=""};
+box.appendChild(msg)}
+function shrink(file){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{URL.revokeObjectURL(u);let w=Math.min(1000,im.width),h=Math.round(im.height*w/im.width);const cv=document.createElement("canvas");let q=.82;const go=()=>{cv.width=w;cv.height=h;cv.getContext("2d").drawImage(im,0,0,w,h);cv.toBlob(b=>{if(!b)return no(new Error("Could not read image"));if(b.size>380000&&q>.4){q-=.12;return go()}if(b.size>380000){w=Math.round(w*.8);h=Math.round(h*.8);return go()}ok(b)},"image/jpeg",q)};go()};im.onerror=()=>no(new Error("Not an image"));im.src=u})}
 let sdays="30",srows=[];
 const COLS=[["name","Listing"],["area","Region"],["views","Page views"],["card","Listing clicks"],["website","Website clicks"],["phone","Phone clicks"],["clicks","Total clicks"]];
 async function stats(){const list=$("list");list.textContent="Loading...";
