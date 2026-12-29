@@ -19,15 +19,23 @@ rows.forEach(r=>{const c=el("div",null,"row");c.appendChild(el("h3",r.name));
 c.appendChild(el("p",(CATS[r.category]||r.category)+", "+(r.city?r.city+", ":"")+r.area,"meta"));c.appendChild(el("p",r.description));
 [["Website",r.website],["Phone",r.phone],["Address",r.address],["Email (private)",r.email],["Submitted",r.created_at]].forEach(([k,v])=>{if(v)c.appendChild(el("p",k+": "+v,"meta"))});
 const a=el("div",null,"actions");const b=(t,s,g)=>{const x=el("button",t,"btn"+(g?" ghost":""));x.type="button";x.onclick=()=>set(r.id,s);a.appendChild(x)};
-if(tab==="pending"){b("Approve","approved");b("Reject","rejected",1)}else if(tab==="approved"){b("Remove","rejected",1);if(r.isfeat)c.appendChild(el("p","Early supporter"+(r.until?" until "+r.until:" (no end date)"),"meta"));const f=(t,act,g)=>{const x=el("button",t,"btn"+(g?" ghost":""));x.type="button";x.onclick=async()=>{try{await api("/api/admin/feature",{method:"POST",body:JSON.stringify({id:r.id,action:act})});load()}catch(e){alert(e.message)}};a.appendChild(x)};f(r.isfeat?"Extend 1 year":"Mark paid (1 year)","paid");if(r.isfeat){f("Remove supporter","clear",1);const em=el("button","Email instructions","btn ghost");em.type="button";em.onclick=()=>emailInstr(r);a.appendChild(em);const dt=el("button","Photos and details","btn ghost");dt.type="button";dt.onclick=()=>details(r,c,dt);a.appendChild(dt)}}else{b("Restore","pending")}
+if(tab==="pending"){b("Approve","approved");b("Reject","rejected",1)}else if(tab==="approved"){b("Remove","rejected",1);if(r.isfeat)c.appendChild(el("p","Early supporter"+(r.until?" until "+r.until:" (no end date)"),"meta"));const f=(t,act,g)=>{const x=el("button",t,"btn"+(g?" ghost":""));x.type="button";x.onclick=async()=>{try{await api("/api/admin/feature",{method:"POST",body:JSON.stringify({id:r.id,action:act})});load()}catch(e){alert(e.message)}};a.appendChild(x)};f(r.isfeat?"Extend 1 year":"Mark paid (1 year)","paid");if(r.isfeat){f("Remove supporter","clear",1);const em=el("button","Email instructions","btn ghost");em.type="button";em.onclick=()=>emailInstr(r,c);a.appendChild(em);const dt=el("button","Photos and details","btn ghost");dt.type="button";dt.onclick=()=>details(r,c,dt);a.appendChild(dt)}}else{b("Restore","pending")}
 const d=el("button","Delete permanently","btn ghost");d.type="button";d.onclick=()=>{if(confirm("Delete \""+r.name+"\" permanently? This cannot be undone."))del(r.id)};a.appendChild(d);
 c.appendChild(a);list.appendChild(c)})}
 catch(e){show(false);sessionStorage.removeItem("hbpw");$("lmsg").className="msg err";$("lmsg").textContent=e.message}}
 
 
-async function emailInstr(r){const to=(prompt("Send the photo and details instructions for \""+r.name+"\" to which email address?")||"").trim();if(!to)return;
+async function emailInstr(r,card){const to=(prompt("Send the photo and details instructions for \""+r.name+"\" to which email address?")||"").trim();if(!to)return;
 try{await api("/api/admin/email-instructions",{method:"POST",body:JSON.stringify({id:r.id,to})});alert("Email sent to "+to+".")}
-catch(e){const j=e.data||{};if(j.text&&confirm(e.message+"\n\nOpen the email in your own email program instead?"))location.href="mailto:"+encodeURIComponent(to)+"?subject="+encodeURIComponent(j.subject)+"&body="+encodeURIComponent(j.text);else if(!j.text)alert(e.message)}}
+catch(e){const j=e.data||{};if(!j.text){alert(e.message);return}
+const old=card.querySelector(".mailbox");if(old)old.remove();
+const box=el("div",null,"subpanel mailbox");box.appendChild(el("p","The site cannot email "+to+" itself (Cloudflare only sends to verified addresses). Use one of these to send it from your own email:","meta"));
+const act=el("div",null,"actions");
+const g=el("a","Open in Gmail","btn");g.target="_blank";g.rel="noopener";g.href="https://mail.google.com/mail/?view=cm&fs=1&to="+encodeURIComponent(to)+"&su="+encodeURIComponent(j.subject)+"&body="+encodeURIComponent(j.text);act.appendChild(g);
+const m=el("a","Open in email program","btn ghost");m.href="mailto:"+encodeURIComponent(to)+"?subject="+encodeURIComponent(j.subject)+"&body="+encodeURIComponent(j.text);act.appendChild(m);
+const cp=el("button","Copy the email text","btn ghost");cp.type="button";cp.onclick=async()=>{try{await navigator.clipboard.writeText("To: "+to+"\nSubject: "+j.subject+"\n\n"+j.text);cp.textContent="Copied"}catch(x){ta.select();cp.textContent="Select and copy below"}};act.appendChild(cp);
+const cl=el("button","Close","btn ghost");cl.type="button";cl.onclick=()=>box.remove();act.appendChild(cl);
+box.appendChild(act);const ta=document.createElement("textarea");ta.readOnly=true;ta.rows=10;ta.value=j.text;box.appendChild(ta);card.appendChild(box)}}
 async function details(r,card,btn){const old=card.querySelector(".subpanel");if(old){old.remove();return}
 const box=el("div",null,"subpanel");card.appendChild(box);box.textContent="Loading...";
 let x;try{x=await api("/api/admin/extra?id="+r.id)}catch(e){box.textContent=e.message;return}
