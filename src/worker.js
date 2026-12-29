@@ -408,7 +408,7 @@ async function adminSendInstructions(request, env) {
 /* ---------- server-rendered pages ---------- */
 const HEAD = '<meta charset="utf-8"><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({\'gtm.start\':new Date().getTime(),event:\'gtm.js\'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!=\'dataLayer\'?\'&l=\'+l:\'\';j.async=true;j.src=\'https://www.googletagmanager.com/gtm.js?id=\'+i+dl;f.parentNode.insertBefore(j,f);})(window,document,\'script\',\'dataLayer\',\'GTM-KD7LKPSB\');</script><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css"><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6290013689261991" crossorigin="anonymous"></script>';
 const HEADER = '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about.html">About</a><a class="btn" href="/submit.html">Add your business</a></nav></div></header>';
-const FOOTER = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a><a href="/disclaimer.html">Disclaimer</a></div></footer>';
+const FOOTER = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/cakes">Cakes</a><a href="/venues">Venues</a><a href="/entertainers">Entertainers</a><a href="/supplies">Supplies</a><a href="/food">Food</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a><a href="/disclaimer.html">Disclaimer</a></div></footer>';
 const ogTags = (title, desc, extra) => {
   const m = extra.match(/rel="canonical" href="([^"]+)"/);
   if (!m) return "";
@@ -507,6 +507,34 @@ async function regionPage(slug, env) {
   return html(`Birthday parties in ${r.name} | Venues, cakes and entertainers`, `${r.intro}`.slice(0, 155), body, `<link rel="canonical" href="${SITE}/regions/${r.slug}">`);
 }
 
+/* ---------- national category pages, e.g. /cakes (every approved listing in the category) ---------- */
+const CAT_PAGES = {
+  cakes: { h1: "Birthday cake makers and bakers in NZ", title: "Birthday cake makers and bakers in NZ" },
+  venues: { h1: "Birthday party venues in NZ", title: "Birthday party venues in NZ" },
+  entertainers: { h1: "Kids' party entertainers in NZ", title: "Kids' party entertainers in NZ" },
+  supplies: { h1: "Party supplies, decorations and hire in NZ", title: "Party supplies and hire in NZ" },
+  food: { h1: "Party food and catering in NZ", title: "Party food and catering in NZ" }
+};
+async function categoryPage(cat, env) {
+  const info = CAT_INFO[cat], pg = CAT_PAGES[cat];
+  const { results } = await env.DB.prepare(`SELECT l.slug,l.name,l.category,l.area,l.city,l.cuisine,l.description,${PAID} AS featured FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.status='approved' AND l.category=? ORDER BY l.name COLLATE NOCASE`).bind(cat).all();
+  const shown = results.slice(0, 80), url = `${SITE}/${cat}`;
+  const card = (x) => `<article class="card c-${esc(x.category)}${x.featured ? " feat" : ""}"><h3><a href="/listing/${esc(x.slug)}" data-track="card" data-slug="${esc(x.slug)}">${esc(x.name)}</a></h3>${x.featured ? '<span class="tag star">Early supporter</span>' : ""}${x.cuisine ? `<span class="tag">${esc(x.cuisine)}</span>` : ""}<span class="tag" style="background:#fff;color:var(--ink)">${esc(x.area === "All of NZ" ? "All of NZ" : (x.city ? x.city + ", " : "") + x.area)}</span><p>${esc(x.description)}</p></article>`;
+  const regs = REGIONS.map((r) => ({ r, n: results.filter((x) => x.area === r.name).length })).filter((x) => x.n).map((x) => `<a href="/regions/${x.r.slug}/${cat}">${esc(x.r.name)} (${x.n})</a>`).join(" · ");
+  const others = Object.keys(CAT_INFO).filter((c) => c !== cat).map((c) => `<a href="/${c}">${esc(CATS[c])}</a>`).join(" · ");
+  const ld = results.length ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "ItemList", name: pg.h1, itemListElement: shown.map((x, i) => ({ "@type": "ListItem", position: i + 1, name: x.name, url: `${SITE}/listing/${x.slug}` })) }).replace(/</g, "\\u003c")}</script>` : "";
+  const body = `<main class="wrap prose wide"><p class="crumbs"><a href="/">All listings</a></p><h1>${esc(pg.h1)}</h1><p class="lead">${results.length ? `We list ${results.length} ${results.length === 1 ? "business" : "businesses"} in this category across New Zealand. ` : ""}${esc(info.intro)}</p>
+${results.length ? `<div class="grid">${shown.map(card).join("")}</div>` : `<div class="empty"><h3>No listings yet</h3><p>Run a business like this? <a href="/submit.html">Add your free listing</a>.</p></div>`}
+${regs ? `<h2>Browse by region</h2><p class="others">${regs}</p>` : ""}
+<h2>Questions to ask before you book</h2><ul>${info.ask.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>
+<div class="ad-slot" data-slot="listing"></div>
+<h2>Helpful guides</h2><ul>${info.guides.map(([h, n]) => `<li><a href="${h}">${esc(n)}</a></li>`).join("")}<li><a href="/guides/birthday-party-planning-checklist-nz.html">Birthday party planning checklist</a></li></ul>
+<h2>Other categories</h2><p class="others">${others} · <a href="/regions/">Browse by region</a></p>
+<p class="note">Details change, so check with each business before you book. See our <a href="/disclaimer.html">disclaimer</a>. Run a business like these? <a href="/submit.html">Add your free listing</a>.</p></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
+  const desc = `${results.length ? `${results.length} listed. ` : ""}Find ${CATS[cat].toLowerCase()} for birthdays across New Zealand, with questions to ask before you book.`.slice(0, 160);
+  return html(`${pg.title} | HappyBirthday.co.nz`, desc, body, `<link rel="canonical" href="${url}">` + ld);
+}
+
 async function sitemap(env) {
   const { results } = await env.DB.prepare("SELECT slug FROM listings WHERE status='approved' AND slug IS NOT NULL").all();
   // Guides are discovered automatically from the /guides/ index page, so new guides listed there join the sitemap by default.
@@ -517,7 +545,7 @@ async function sitemap(env) {
   } catch (e) {}
   const combos = (await env.DB.prepare("SELECT area, category, COUNT(*) AS n FROM listings WHERE status='approved' GROUP BY area, category").all()).results;
   const comboUrls = combos.filter((c) => c.n >= MIN_INDEXABLE).map((c) => { const r = REGIONS.find((x) => x.name === c.area); return r && CAT_INFO[c.category] ? `/regions/${r.slug}/${c.category}` : null; }).filter(Boolean);
-  const urls = ["/", "/submit.html", "/about.html", "/contact.html", "/privacy.html", "/disclaimer.html", "/for-businesses.html", "/guides/", ...guides, "/regions/", ...REGIONS.map((r) => "/regions/" + r.slug), ...comboUrls, ...results.map((r) => "/listing/" + r.slug)];
+  const urls = ["/", "/submit.html", "/about.html", "/contact.html", "/privacy.html", "/disclaimer.html", "/for-businesses.html", "/guides/", ...Object.keys(CAT_INFO).map((c) => "/" + c), ...guides, "/regions/", ...REGIONS.map((r) => "/regions/" + r.slug), ...comboUrls, ...results.map((r) => "/listing/" + r.slug)];
   const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + [...new Set(urls)].map((u) => `<url><loc>${SITE}${u}</loc></url>`).join("") + "</urlset>";
   return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
 }
@@ -579,6 +607,7 @@ const app = {
       if (p.startsWith("/api/")) return json({ error: "Not found." }, 404);
       if (p.startsWith("/listing/") && m === "GET") return detail(decodeURIComponent(p.slice(9)), env, request, ctx);
       { const rc = p.match(/^\/regions\/([a-z0-9-]+)\/([a-z]+)\/?$/); if (rc && m === "GET") return regionCategoryPage(rc[1], rc[2], env); }
+      { const cp = p.match(/^\/(cakes|venues|entertainers|supplies|food)\/?$/); if (cp && m === "GET") return categoryPage(cp[1], env); }
       if ((p === "/regions" || p === "/regions/") && m === "GET") return regionIndex();
       if (p.startsWith("/regions/") && m === "GET") return regionPage(decodeURIComponent(p.slice(9)).replace(/\/$/, ""), env);
       if (p === "/sitemap.xml") return sitemap(env);
