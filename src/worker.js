@@ -36,6 +36,7 @@ function init(env) {
     if (!cols.some((c) => c.name === "city")) await env.DB.prepare("ALTER TABLE listings ADD COLUMN city TEXT DEFAULT ''").run();
     const fcols = (await env.DB.prepare("PRAGMA table_info(featured)").all()).results;
     if (!fcols.some((c) => c.name === "until")) await env.DB.prepare("ALTER TABLE featured ADD COLUMN until TEXT").run();
+    if (!fcols.some((c) => c.name === "emailed")) await env.DB.prepare("ALTER TABLE featured ADD COLUMN emailed TEXT").run();
     await env.DB.batch([
       env.DB.prepare("UPDATE listings SET area='All of NZ' WHERE name='The Party Room' AND area='All Auckland'"),
       env.DB.prepare("UPDATE listings SET city=area, area='Auckland' WHERE area IN ('Auckland Central','North Shore','West Auckland','South Auckland','East Auckland')"),
@@ -246,7 +247,7 @@ async function admin(request, env, run) {
 async function adminList(url, env) {
   const s = url.searchParams.get("status");
   if (!STATUSES.includes(s)) return json({ error: "Bad status." }, 400);
-  const { results } = await env.DB.prepare("SELECT l.id,l.name,l.category,l.area,l.city,l.description,l.website,l.phone,l.address,l.email,l.status,l.created_at,f.until,(f.slug IS NOT NULL) AS isfeat FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.status=? ORDER BY l.id DESC LIMIT 200").bind(s).all();
+  const { results } = await env.DB.prepare("SELECT l.id,l.name,l.category,l.area,l.city,l.description,l.website,l.phone,l.address,l.email,l.status,l.created_at,f.until,f.emailed,(f.slug IS NOT NULL) AS isfeat FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.status=? ORDER BY l.id DESC LIMIT 200").bind(s).all();
   return json(results);
 }
 async function adminCounts(env) {
@@ -274,6 +275,16 @@ async function adminStatus(request, env) {
   return json({ ok: true });
 }
 
+// Admin: tick or untick "instructions email sent" for a supporter.
+async function adminEmailed(request, env) {
+  let d;
+  try { d = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  const slug = await slugOf(env, d.id);
+  if (!slug) return json({ error: "Not found." }, 404);
+  const v = d.sent ? new Date().toISOString().slice(0, 10) : null;
+  await env.DB.prepare("UPDATE featured SET emailed=? WHERE slug=?").bind(v, slug).run();
+  return json({ ok: true, emailed: v });
+}
 // Admin: mark a listing as an early supporter for one year (adds to any time still remaining), or remove it.
 async function adminFeature(request, env) {
   let d;
@@ -287,7 +298,7 @@ async function adminFeature(request, env) {
   const base = cur && cur.until && cur.until > today ? cur.until : today;
   const t = new Date(base + "T00:00:00Z"); t.setUTCFullYear(t.getUTCFullYear() + 1);
   const until = t.toISOString().slice(0, 10);
-  await env.DB.prepare("INSERT OR REPLACE INTO featured (slug, until) VALUES (?,?)").bind(row.slug, until).run();
+  await env.DB.prepare("INSERT INTO featured (slug, until) VALUES (?,?) ON CONFLICT(slug) DO UPDATE SET until=excluded.until").bind(row.slug, until).run();
   return json({ ok: true, until });
 }
 
@@ -381,6 +392,7 @@ async function adminSendInstructions(request, env) {
       console.error("Send with reply-to failed, retrying without", e1);
       await env.EMAIL.send(msg);
     }
+    await env.DB.prepare("UPDATE featured SET emailed=? WHERE slug=?").bind(new Date().toISOString().slice(0, 10), l.slug).run();
     return json({ ok: true });
   } catch (e) {
     console.error("Supporter email failed", e);
@@ -556,6 +568,7 @@ const app = {
       if (p === "/api/admin/photo-delete" && m === "POST") return admin(request, env, () => adminPhotoDelete(request, env));
       if (p === "/api/admin/email-instructions" && m === "POST") return admin(request, env, () => adminSendInstructions(request, env));
       if (p.startsWith("/photo/") && m === "GET") return photo(p.slice(7), env);
+      if (p === "/api/admin/emailed" && m === "POST") return admin(request, env, () => adminEmailed(request, env));
       if (p === "/api/admin/feature" && m === "POST") return admin(request, env, () => adminFeature(request, env));
       if (p === "/api/admin/status" && m === "POST") return admin(request, env, () => adminStatus(request, env));
       if (p.startsWith("/api/")) return json({ error: "Not found." }, 404);
