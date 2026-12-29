@@ -5,6 +5,7 @@ const SITE = "https://happybirthday.co.nz";
 const CATS = { cakes: "Cake shops and bakers", venues: "Party venues", entertainers: "Entertainers and kids' shows", supplies: "Party supplies and decorations", food: "Party food and catering" };
 const AREAS = ["All of NZ", "Northland", "Auckland", "Waikato", "Bay of Plenty", "Gisborne", "Hawke’s Bay", "Taranaki", "Manawatū-Whanganui", "Wellington", "Tasman", "Nelson", "Marlborough", "West Coast", "Canterbury", "Otago", "Southland"];
 const STATUSES = ["pending", "approved", "rejected"];
+const CUISINES = ["Indian", "Chinese", "Pacific Island", "Māori (hāngī)", "Italian and pizza", "Mediterranean", "BBQ and spit roast", "Grazing and platters", "Thai", "Japanese", "Burgers and fast food", "Desserts and sweets", "Other"]; // optional tag, food and catering listings only
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const json = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...h } });
@@ -34,6 +35,7 @@ function init(env) {
     // migration from the Auckland-only version: add a town/suburb column and move old areas into regions
     const cols = (await env.DB.prepare("PRAGMA table_info(listings)").all()).results;
     if (!cols.some((c) => c.name === "city")) await env.DB.prepare("ALTER TABLE listings ADD COLUMN city TEXT DEFAULT ''").run();
+    if (!cols.some((c) => c.name === "cuisine")) await env.DB.prepare("ALTER TABLE listings ADD COLUMN cuisine TEXT DEFAULT ''").run();
     const fcols = (await env.DB.prepare("PRAGMA table_info(featured)").all()).results;
     if (!fcols.some((c) => c.name === "until")) await env.DB.prepare("ALTER TABLE featured ADD COLUMN until TEXT").run();
     if (!fcols.some((c) => c.name === "emailed")) await env.DB.prepare("ALTER TABLE featured ADD COLUMN emailed TEXT").run();
@@ -46,8 +48,10 @@ function init(env) {
     const seen = await env.DB.prepare("SELECT v FROM meta WHERE k='seed_version'").first();
     if (!seen || seen.v !== String(SEED_VERSION)) {
       const gone = new Set((await env.DB.prepare("SELECT slug FROM removed").all()).results.map((x) => x.slug));
-      const rows = SEED.filter((s) => !gone.has(slugify(s.name))).map((s) => env.DB.prepare("INSERT OR IGNORE INTO listings (slug,name,category,area,city,description,website,phone,address,status) VALUES (?,?,?,?,?,?,?,?,?,'approved')").bind(slugify(s.name), s.name, s.category, s.area, s.city || "", s.description, s.website || "", s.phone || "", s.address || ""));
+      const rows = SEED.filter((s) => !gone.has(slugify(s.name))).map((s) => env.DB.prepare("INSERT OR IGNORE INTO listings (slug,name,category,area,city,description,website,phone,address,status,cuisine) VALUES (?,?,?,?,?,?,?,?,?,'approved',?)").bind(slugify(s.name), s.name, s.category, s.area, s.city || "", s.description, s.website || "", s.phone || "", s.address || "", s.cuisine || ""));
       for (let i = 0; i < rows.length; i += 40) await env.DB.batch(rows.slice(i, i + 40));
+      const cu = SEED.filter((x) => x.cuisine && !gone.has(slugify(x.name))).map((x) => env.DB.prepare("UPDATE listings SET cuisine=? WHERE slug=? AND (cuisine IS NULL OR cuisine='')").bind(x.cuisine, slugify(x.name)));
+      for (let i = 0; i < cu.length; i += 40) await env.DB.batch(cu.slice(i, i + 40));
       await env.DB.prepare("INSERT OR REPLACE INTO meta (k,v) VALUES ('seed_version',?)").bind(String(SEED_VERSION)).run();
     }
   })().catch((e) => { ready = null; throw e; });
@@ -68,7 +72,7 @@ const note = (env, key) => env.DB.batch([
 // A listing is "featured" while its supporter year is current (until date in the future), or with no end date if set by hand.
 const PAID = "(f.slug IS NOT NULL AND (f.until IS NULL OR f.until>=date('now')))";
 async function listings(env) {
-  const { results } = await env.DB.prepare(`SELECT l.slug,l.name,l.category,l.area,l.city,l.description,l.website,l.phone,l.address,${PAID} AS featured FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.status='approved' ORDER BY l.name COLLATE NOCASE`).all();
+  const { results } = await env.DB.prepare(`SELECT l.slug,l.name,l.category,l.area,l.city,l.cuisine,l.description,l.website,l.phone,l.address,${PAID} AS featured FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.status='approved' ORDER BY l.name COLLATE NOCASE`).all();
   return json(results, 200, { "Cache-Control": "public, max-age=60" });
 }
 
@@ -130,13 +134,14 @@ async function submit(request, env, ctx) {
   if (d.company_url) return json({ ok: true }); // honeypot: bots fill this hidden field
   if (await tooMany(env, "sub:" + ip, 5, 3600)) return json({ error: "Too many submissions from your connection. Please try again later." }, 429);
   const c = (v, m) => String(v ?? "").trim().slice(0, m);
-  const r = { name: c(d.name, 100), category: c(d.category, 20), area: c(d.area, 30), city: c(d.city, 60), description: c(d.description, 500), website: c(d.website, 200), phone: c(d.phone, 30), address: c(d.address, 150), email: c(d.email, 120) };
+  const r = { name: c(d.name, 100), category: c(d.category, 20), area: c(d.area, 30), city: c(d.city, 60), description: c(d.description, 500), website: c(d.website, 200), phone: c(d.phone, 30), address: c(d.address, 150), email: c(d.email, 120), cuisine: c(d.cuisine, 30) };
+  if (r.category !== "food" || !CUISINES.includes(r.cuisine)) r.cuisine = "";
   if (!r.name || !r.description) return json({ error: "Business name and description are required." }, 400);
   if (!CATS[r.category]) return json({ error: "Choose a category." }, 400);
   if (!AREAS.includes(r.area)) return json({ error: "Choose an area." }, 400);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email)) return json({ error: "Enter a valid email address." }, 400);
   if (r.website && !/^https?:\/\//.test(r.website)) return json({ error: "Website must start with http:// or https://" }, 400);
-  const res = await env.DB.prepare("INSERT INTO listings (name,category,area,city,description,website,phone,address,email) VALUES (?,?,?,?,?,?,?,?,?)").bind(r.name, r.category, r.area, r.city, r.description, r.website, r.phone, r.address, r.email).run();
+  const res = await env.DB.prepare("INSERT INTO listings (name,category,area,city,description,website,phone,address,email,cuisine) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(r.name, r.category, r.area, r.city, r.description, r.website, r.phone, r.address, r.email, r.cuisine).run();
   const id = res.meta.last_row_id;
   await env.DB.prepare("UPDATE listings SET slug=? WHERE id=?").bind(slugify(r.name) + "-" + id, id).run();
   await note(env, "sub:" + ip);
@@ -247,7 +252,7 @@ async function admin(request, env, run) {
 async function adminList(url, env) {
   const s = url.searchParams.get("status");
   if (!STATUSES.includes(s)) return json({ error: "Bad status." }, 400);
-  const { results } = await env.DB.prepare("SELECT l.id,l.name,l.category,l.area,l.city,l.description,l.website,l.phone,l.address,l.email,l.status,l.created_at,f.until,f.emailed,(f.slug IS NOT NULL) AS isfeat FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.status=? ORDER BY l.id DESC LIMIT 200").bind(s).all();
+  const { results } = await env.DB.prepare("SELECT l.id,l.name,l.category,l.area,l.city,l.cuisine,l.description,l.website,l.phone,l.address,l.email,l.status,l.created_at,f.until,f.emailed,(f.slug IS NOT NULL) AS isfeat FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.status=? ORDER BY l.id DESC LIMIT 200").bind(s).all();
   return json(results);
 }
 async function adminCounts(env) {
@@ -415,7 +420,7 @@ const html = (title, desc, body, extra = "", status = 200) => new Response(
   { status, headers: { "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
 
 async function detail(slug, env, request, ctx) {
-  const l = await env.DB.prepare(`SELECT l.slug,l.name,l.category,l.area,l.city,l.description,l.website,l.phone,l.address,${PAID} AS featured FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.slug=? AND l.status='approved'`).bind(slug).first();
+  const l = await env.DB.prepare(`SELECT l.slug,l.name,l.category,l.area,l.city,l.cuisine,l.description,l.website,l.phone,l.address,${PAID} AS featured FROM listings l LEFT JOIN featured f ON f.slug=l.slug WHERE l.slug=? AND l.status='approved'`).bind(slug).first();
   if (!l) return html("Listing not found | HappyBirthday.co.nz", "That listing could not be found.", '<main class="wrap prose"><h1>Listing not found</h1><p>It may have been removed. <a href="/">Browse all listings</a>.</p></main>', '<meta name="robots" content="noindex">', 404);
   if (request && ctx) ctx.waitUntil(countView(request, env, l.slug));
   const facts = [];
@@ -436,7 +441,7 @@ async function detail(slug, env, request, ctx) {
     const soc = [["Facebook", x && x.facebook], ["Instagram", x && x.instagram]].filter(([, u]) => /^https:\/\//.test(u || ""));
     if (soc.length) extra2 += `<p>${soc.map(([n, u]) => `<a href="${esc(u)}" rel="noopener nofollow" target="_blank">${n}</a>`).join(" · ")}</p>`;
   }
-  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a>${REGIONS.find((x) => x.name === l.area) ? ` · <a href="/regions/${REGIONS.find((x) => x.name === l.area).slug}">${esc(l.area)}</a>` : ""}</p><article class="card big c-${esc(l.category)}${l.featured ? " feat" : ""}"><h1>${esc(l.name)}</h1>${l.featured ? '<span class="tag star">Early supporter</span>' : ""}<span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${extra2}${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<div class="ad-slot" data-slot="listing"></div><p class="note">Is this your business? <a href="/contact.html?claim=${encodeURIComponent(l.slug)}" rel="nofollow">Claim this listing</a> to update the details, or ask us to remove it. <a href="/for-businesses.html">Find out about the early supporter listing</a>.</p></article></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
+  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a>${REGIONS.find((x) => x.name === l.area) ? ` · <a href="/regions/${REGIONS.find((x) => x.name === l.area).slug}">${esc(l.area)}</a>` : ""}</p><article class="card big c-${esc(l.category)}${l.featured ? " feat" : ""}"><h1>${esc(l.name)}</h1>${l.featured ? '<span class="tag star">Early supporter</span>' : ""}<span class="tag">${esc(CATS[l.category])}</span>${l.cuisine ? `<span class="tag">${esc(l.cuisine)}</span>` : ""}<span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${extra2}${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<div class="ad-slot" data-slot="listing"></div><p class="note">Is this your business? <a href="/contact.html?claim=${encodeURIComponent(l.slug)}" rel="nofollow">Claim this listing</a> to update the details, or ask us to remove it. <a href="/for-businesses.html">Find out about the early supporter listing</a>.</p></article></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
   const extra = `<link rel="canonical" href="${SITE}/listing/${esc(l.slug)}"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
   return html(`${l.name} | ${CATS[l.category]} in ${l.area === "All of NZ" ? "New Zealand" : l.area}`, l.description.slice(0, 155), body, extra);
 }

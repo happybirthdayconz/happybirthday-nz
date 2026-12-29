@@ -1,5 +1,5 @@
 // Starting listings, added to the database by the Worker (existing listings are never overwritten).
-export const SEED_VERSION = 6;
+export const SEED_VERSION = 7;
 export default [
  {
   "id": 1,
@@ -1049,6 +1049,7 @@ export default [
  {
   "name": "Domino's Pizza",
   "category": "food",
+  "cuisine": "Italian and pizza",
   "area": "All of NZ",
   "city": "",
   "description": "Pizza chain with stores around New Zealand, offering delivery and pickup. Order online, through the app or by phone on 0800 30 40 50. Menus and prices vary by store, so check with your local store for large orders.",
@@ -1060,6 +1061,7 @@ export default [
  {
   "name": "McDonald's New Zealand",
   "category": "food",
+  "cuisine": "Burgers and fast food",
   "area": "All of NZ",
   "city": "",
   "description": "McDonald's says birthday parties are run by individual restaurants at their own discretion, so contact your local restaurant to ask whether it offers them and to book.",
@@ -1071,6 +1073,7 @@ export default [
  {
   "name": "BurgerFuel",
   "category": "food",
+  "cuisine": "Burgers and fast food",
   "area": "All of NZ",
   "city": "",
   "description": "Burger chain offering catering for groups and parties. Catering is arranged through an online enquiry form, and a local store then contacts you with collection or delivery options. Check the notice and minimum order with the store.",
@@ -1100,5 +1103,65 @@ export default [
   "phone": "03 789 7899",
   "address": "76 Palmerston St, Westport",
   "id": 100
+ },
+ {
+  "name": "The Indian Butter Chicken and Biryani",
+  "category": "food",
+  "cuisine": "Indian",
+  "area": "Auckland",
+  "city": "Henderson",
+  "description": "Indian takeaway in Henderson that says it caters for weddings, house warmings, birthdays and other events. Its menu includes butter chicken, biryani and curries. Phone to discuss numbers, menu and timing.",
+  "website": "https://theindian.co.nz",
+  "phone": "0275 674 644",
+  "address": "",
+  "id": 101
+ },
+ {
+  "name": "The Original Spit Roast Catering Company",
+  "category": "food",
+  "cuisine": "BBQ and spit roast",
+  "area": "Auckland",
+  "city": "",
+  "description": "Spit roast, finger food and platter catering for events including birthdays and anniversaries, with offices in Auckland and Hamilton and cover across Auckland and the Waikato. Food is cooked on site or delivered ready to serve. Phone 0800 ROASTS or use its enquiry form.",
+  "website": "https://srcc.co.nz",
+  "phone": "0800 762 787",
+  "address": "",
+  "id": 102
+ },
+ {
+  "name": "The Original Spit Roast Catering Company (Waikato)",
+  "category": "food",
+  "cuisine": "BBQ and spit roast",
+  "area": "Waikato",
+  "city": "Hamilton",
+  "description": "Hamilton office of a spit roast and finger food caterer that covers Auckland and the Waikato. It lists birthdays and anniversaries among its events, and food is cooked on site or delivered ready to serve. Ask about numbers and menu options.",
+  "website": "https://srcc.co.nz",
+  "phone": "0800 762 787",
+  "address": "",
+  "id": 103
+ },
+ {
+  "name": "Moveable Feasts",
+  "category": "food",
+  "cuisine": "",
+  "area": "Canterbury",
+  "city": "Christchurch",
+  "description": "Christchurch event caterer that designs menus around each client's brief and also runs bar service. Its Christchurch NZ listing does not say whether it caters private parties, so ask whether it takes birthday bookings and what the minimum numbers are.",
+  "website": "https://moveablefeasts.co.nz",
+  "phone": "03 389 8617",
+  "address": "269 Hills Road, Christchurch",
+  "id": 104
+ },
+ {
+  "name": "The Kiwi Butcher Shop (hāngī meat)",
+  "category": "food",
+  "cuisine": "Māori (hāngī)",
+  "area": "All of NZ",
+  "city": "",
+  "description": "Butcher that supplies cuts of meat for hāngī and says it ships New Zealand wide. Its hāngī page has a calculator for how much meat to buy for the number of people. You cook the hāngī yourself, so check delivery and lead times when you order.",
+  "website": "https://thekiwibutchershop.co.nz/pages/hangi",
+  "phone": "",
+  "address": "",
+  "id": 105
  }
 ];
