@@ -227,8 +227,14 @@ async function adminStatus(request, env) {
 const HEAD = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css"><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6290013689261991" crossorigin="anonymous"></script>';
 const HEADER = '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about.html">About</a><a class="btn" href="/submit.html">Add your business</a></nav></div></header>';
 const FOOTER = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a><a href="/disclaimer.html">Disclaimer</a></div></footer>';
+const ogTags = (title, desc, extra) => {
+  const m = extra.match(/rel="canonical" href="([^"]+)"/);
+  if (!m) return "";
+  const a = (s) => esc(s);
+  return `<meta property="og:title" content="${a(title)}"><meta property="og:description" content="${a(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="${m[1]}"><meta property="og:site_name" content="Happy Birthday NZ"><meta property="og:locale" content="en_NZ"><meta property="og:image" content="${SITE}/og.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${SITE}/og.png">`;
+};
 const html = (title, desc, body, extra = "", status = 200) => new Response(
-  `<!doctype html><html lang="en-NZ"><head>${HEAD}<title>${esc(title)}</title><meta name="description" content="${esc(desc)}">${extra}</head><body>${HEADER}${body}${FOOTER}</body></html>`,
+  `<!doctype html><html lang="en-NZ"><head>${HEAD}<title>${esc(title)}</title><meta name="description" content="${esc(desc)}">${extra}${ogTags(title, desc, extra)}</head><body>${HEADER}${body}${FOOTER}</body></html>`,
   { status, headers: { "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
 
 async function detail(slug, env, request, ctx) {
@@ -285,6 +291,7 @@ async function sitemap(env) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), p = url.pathname, m = request.method;
+    if (url.hostname === "www.happybirthday.co.nz") return Response.redirect(SITE + p + url.search, 301);
     try {
       await init(env);
       if (p === "/api/listings" && m === "GET") return listings(env);
