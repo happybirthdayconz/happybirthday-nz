@@ -41,3 +41,6 @@ Remember the weekly mix: 2 evergreen high-volume, 1 seasonal, 1 milestone or NZ-
 - Plan a kids' birthday party in NZ; cake ideas by age; venues in Auckland; teens; allergy-friendly food; budget; school holidays 2027; long weekends 2027; summer outdoor safety; turning five; wet-weather backup (all 2026-12-29)
 - 2026-12-29: 18th birthday party ideas NZ; birthday party planning checklist; how to choose a birthday caterer; dietary and cultural needs catering
 - 2026-12-29: hens party ideas NZ; stag do ideas NZ; hens and stag planning checklist
+
+## Done (30 Dec 2026, owner request)
+- Birthday card message guides: kids, mum and dad, colleague or boss, friends, milestones (21st to 50th). Next in this theme: a "Cards and greetings" directory page (only NZ businesses whose own sites confirm what they offer), grandparent and teacher card messages, birthday messages for a partner.
