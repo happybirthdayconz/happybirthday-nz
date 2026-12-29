@@ -1,5 +1,5 @@
 const CATS={cakes:"Cake shops and bakers",venues:"Party venues",entertainers:"Entertainers and kids' shows",supplies:"Party supplies and decorations",food:"Party food and catering"};
-let L=[],cat="",q="",area="";
+let L=[],cat="",q="",area="",shown=12;const STEP=12;
 const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=id=>document.getElementById(id);
 let st;function reveal(){clearTimeout(st);st=setTimeout(()=>{const b=document.querySelector(".bar");if(!b)return;const y=b.getBoundingClientRect().top;if(y>innerHeight*.6)window.scrollTo({top:scrollY+y-90,behavior:"smooth"})},350)}
@@ -7,10 +7,12 @@ function tiles(){$("tiles").innerHTML=Object.entries(CATS).map(([k,v])=>`<button
 const where=x=>x.area==="All of NZ"?"All of NZ":(x.city?x.city+", ":"")+x.area;
 function cards(){
   const r=L.filter(x=>(!cat||x.category===cat)&&(!area||x.area===area||x.area==="All of NZ")&&(!q||(x.name+" "+x.description+" "+x.city+" "+x.area).toLowerCase().includes(q)));
-  $("count").textContent=r.length+(r.length===1?" listing":" listings");
-  $("grid").innerHTML=r.length?r.map(x=>`<article class="card c-${esc(x.category)}"><h3><a href="/listing/${esc(x.slug)}">${esc(x.name)}</a></h3><span class="tag">${esc(CATS[x.category])}</span><span class="tag" style="background:#fff;color:var(--ink)">${esc(where(x))}</span><p>${esc(x.description)}</p>${x.address?`<p class="meta">${esc(x.address)}</p>`:""}${x.phone?`<p class="meta">${esc(x.phone)}</p>`:""}${/^https?:\/\//.test(x.website)?`<p><a href="${esc(x.website)}" rel="noopener nofollow" target="_blank">Visit website</a></p>`:""}</article>`).join(""):`<div class="empty"><h3>${area?"No listings in "+esc(area)+" yet":"No listings match yet"}</h3><p>Know a business that belongs here? <a href="/submit.html">Add it to the directory</a>.</p></div>`;
+  const vis=r.slice(0,shown);$("count").textContent=r.length>vis.length?"Showing "+vis.length+" of "+r.length:r.length+(r.length===1?" listing":" listings");
+  $("grid").innerHTML=r.length?vis.map(x=>`<article class="card c-${esc(x.category)}"><h3><a href="/listing/${esc(x.slug)}">${esc(x.name)}</a></h3><span class="tag">${esc(CATS[x.category])}</span><span class="tag" style="background:#fff;color:var(--ink)">${esc(where(x))}</span><p>${esc(x.description)}</p>${x.address?`<p class="meta">${esc(x.address)}</p>`:""}${x.phone?`<p class="meta">${esc(x.phone)}</p>`:""}${/^https?:\/\//.test(x.website)?`<p><a href="${esc(x.website)}" rel="noopener nofollow" target="_blank">Visit website</a></p>`:""}</article>`).join(""):`<div class="empty"><h3>${area?"No listings in "+esc(area)+" yet":"No listings match yet"}</h3><p>Know a business that belongs here? <a href="/submit.html">Add it to the directory</a>.</p></div>`;
+  let m=$("more");if(!m){m=document.createElement("button");m.id="more";m.type="button";m.className="btn more";m.textContent="Show more listings";m.addEventListener("click",()=>{shown+=STEP;cards()});$("grid").after(m)}
+  m.style.display=r.length>vis.length?"":"none";
 }
-$("tiles").addEventListener("click",e=>{const b=e.target.closest(".tile");if(!b)return;cat=cat===b.dataset.cat?"":b.dataset.cat;tiles();cards();reveal()});
-$("q").addEventListener("input",e=>{q=e.target.value.trim().toLowerCase();cards();reveal()});
-$("area").addEventListener("change",e=>{area=e.target.value;cards();reveal()});
+$("tiles").addEventListener("click",e=>{const b=e.target.closest(".tile");if(!b)return;cat=cat===b.dataset.cat?"":b.dataset.cat;shown=STEP;tiles();cards();reveal()});
+$("q").addEventListener("input",e=>{q=e.target.value.trim().toLowerCase();shown=STEP;cards();reveal()});
+$("area").addEventListener("change",e=>{area=e.target.value;shown=STEP;cards();reveal()});
 (async()=>{try{const r=await fetch("/api/listings");if(!r.ok)throw 0;L=await r.json()}catch(e){$("grid").innerHTML='<div class="empty"><h3>Could not load listings</h3><p>Please refresh the page.</p></div>';return}tiles();cards()})();
