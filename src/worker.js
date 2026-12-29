@@ -17,6 +17,8 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS idx_listings_status ON listings(status)",
   "CREATE TABLE IF NOT EXISTS rate_events (k TEXT, ts INTEGER)",
   "CREATE TABLE IF NOT EXISTS removed (slug TEXT PRIMARY KEY)",
+  "CREATE TABLE IF NOT EXISTS admin_codes (hash TEXT, exp INTEGER)",
+  "CREATE TABLE IF NOT EXISTS admin_sessions (hash TEXT PRIMARY KEY, exp INTEGER)",
   "CREATE TABLE IF NOT EXISTS listing_events (slug TEXT, day TEXT, type TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (slug, day, type))",
   "CREATE TABLE IF NOT EXISTS listing_views (slug TEXT, day TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (slug, day))",
   "CREATE TABLE IF NOT EXISTS featured (slug TEXT PRIMARY KEY)",
@@ -184,12 +186,54 @@ async function same(a, b) {
   for (let i = 0; i < u.length; i++) diff |= u[i] ^ v[i];
   return diff === 0;
 }
+/* Two-step admin login: password, then a 6-digit code emailed to NOTIFY_EMAIL. A successful login returns a session token that lasts 8 hours.
+   Emergency switch: set a plain variable ADMIN_2FA to "off" in Cloudflare to go back to password-only login. */
+const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const ipOf = (request) => request.headers.get("CF-Connecting-IP") || "unknown";
+const twoStepOn = (env) => env.ADMIN_2FA !== "off" && env.EMAIL && env.NOTIFY_EMAIL;
+async function newSession(env) {
+  const token = hex(32);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO admin_sessions (hash,exp) VALUES (?,?)").bind(await sha(token), now() + 8 * 3600),
+    env.DB.prepare("DELETE FROM admin_sessions WHERE exp<?").bind(now())
+  ]);
+  return token;
+}
+async function adminLogin(request, env, step) {
+  if (!env.ADMIN_PASSWORD) return json({ error: "Admin is not set up yet." }, 503);
+  const ip = ipOf(request), key = "login:" + ip;
+  if (await tooMany(env, key, 10, 900)) return json({ error: "Too many attempts. Try again in 15 minutes." }, 429);
+  let d;
+  try { d = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  if (!(await same(String(d.password || ""), env.ADMIN_PASSWORD))) { await note(env, key); return json({ error: "Wrong password." }, 401); }
+  if (!twoStepOn(env)) return json({ token: await newSession(env) });
+  if (step === "code") {
+    if (await tooMany(env, "code:" + ip, 5, 3600)) return json({ error: "Too many codes requested. Try again later." }, 429);
+    const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+    await env.DB.batch([env.DB.prepare("DELETE FROM admin_codes"), env.DB.prepare("INSERT INTO admin_codes (hash,exp) VALUES (?,?)").bind(await sha(code), now() + 600)]);
+    await note(env, "code:" + ip);
+    try {
+      await env.EMAIL.send({ from: "notifications@happybirthday.co.nz", to: env.NOTIFY_EMAIL, subject: "Your admin login code", text: `Your Happy Birthday NZ admin login code is ${code}\n\nIt works for 10 minutes. If you did not try to sign in, ignore this email and consider changing your admin password.` });
+    } catch (e) { console.error("Admin code email failed", e); return json({ error: "Could not send the code email. Please try again." }, 502); }
+    return json({ sent: true });
+  }
+  // step === "verify"
+  if (await tooMany(env, "codefail:all", 10, 900)) return json({ error: "Too many wrong codes. Try again in 15 minutes." }, 429);
+  const row = await env.DB.prepare("SELECT hash,exp FROM admin_codes LIMIT 1").first();
+  const ok = row && row.exp > now() && (await same(await sha(String(d.code || "").trim()), row.hash));
+  if (!ok) { await note(env, "codefail:all"); await note(env, key); return json({ error: "That code is wrong or has expired." }, 401); }
+  await env.DB.prepare("DELETE FROM admin_codes").run();
+  return json({ token: await newSession(env) });
+}
 async function admin(request, env, run) {
   if (!env.ADMIN_PASSWORD) return json({ error: "Admin is not set up yet." }, 503);
-  const key = "login:" + (request.headers.get("CF-Connecting-IP") || "unknown");
+  const key = "login:" + ipOf(request);
   if (await tooMany(env, key, 10, 900)) return json({ error: "Too many attempts. Try again in 15 minutes." }, 429);
   const given = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
-  if (!(await same(given, env.ADMIN_PASSWORD))) { await note(env, key); return json({ error: "Wrong password." }, 401); }
+  const s = given ? await env.DB.prepare("SELECT 1 AS x FROM admin_sessions WHERE hash=? AND exp>?").bind(await sha(given), now()).first() : null;
+  const okPassword = !twoStepOn(env) && (await same(given, env.ADMIN_PASSWORD));
+  if (!s && !okPassword) { await note(env, key); return json({ error: "Please sign in again." }, 401); }
   return run();
 }
 async function adminList(url, env) {
@@ -324,6 +368,8 @@ const app = {
       if (p === "/api/listings" && m === "GET") return listings(env);
       if (p === "/api/popular" && m === "GET") return popular(env);
       if (p === "/api/track" && m === "POST") return track(request, env);
+      if (p === "/api/admin/code" && m === "POST") return adminLogin(request, env, "code");
+      if (p === "/api/admin/verify" && m === "POST") return adminLogin(request, env, "verify");
       if (p === "/api/admin/stats" && m === "GET") return admin(request, env, () => adminStats(url, env));
       if (p === "/api/submit" && m === "POST") return submit(request, env, ctx);
       if (p === "/api/contact" && m === "POST") return contact(request, env, ctx);
