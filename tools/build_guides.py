@@ -5,6 +5,7 @@ Usage: python3 tools/build_guides.py
 Writes public/guides/<slug>.html, public/guides/index.html and the guide block on the homepage.
 Each JSON file needs: slug, title, description, category, published (YYYY-MM-DD), body (HTML).
 """
+import urllib.parse
 import json, glob, html, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -17,7 +18,7 @@ GTM_HEAD = """<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
 GTM_BODY = '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KD7LKPSB" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>'
 ADS = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6290013689261991" crossorigin="anonymous"></script>'
 HEAD_TOP = '<!doctype html><html lang="en-NZ"><head><meta charset="utf-8">' + GTM_HEAD + '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css">'
-HDR = '</head><body>' + GTM_BODY + '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about">About</a><a class="btn" href="/submit">Add your business</a></nav></div></header>'
+HDR = '</head><body>' + GTM_BODY + '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/#explore">Party tools</a><a href="/about">About</a><a class="btn" href="/submit">Add your business</a></nav></div></header>'
 FTR = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/cakes">Cakes</a><a href="/venues">Venues</a><a href="/entertainers">Entertainers</a><a href="/supplies">Supplies</a><a href="/food">Food</a><a href="/planner">Planner</a><a href="/games">Games</a><a href="/calendar">Calendar</a><a href="/shortlist">Shortlist</a><a href="/resources">Schools and groups</a><a href="/sitemap">Site map</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/disclaimer">Disclaimer</a></div></footer></body></html>'
 SOCIAL = '<meta property="og:site_name" content="Happy Birthday NZ"><meta property="og:locale" content="en_NZ"><meta property="og:image" content="%s"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="%s">' % (IMG, IMG)
 
@@ -104,7 +105,7 @@ def index(guides):
     js = ("<script>(function(){var q=document.getElementById('gq'),secs=[].slice.call(document.querySelectorAll('.gsec')),chips=[].slice.call(document.querySelectorAll('.gchips .chip')),cat='';"
           "function run(){var t=q.value.trim().toLowerCase(),words=t?t.split(/\\s+/):[],n=0;secs.forEach(function(s){var show=0;[].slice.call(s.querySelectorAll('li')).forEach(function(li){var ok=(!cat||s.getAttribute('data-c')===cat)&&words.every(function(w){return li.getAttribute('data-t').indexOf(w)>-1});li.hidden=!ok;if(ok)show++});s.hidden=!show;n+=show});"
           "document.getElementById('gnone').hidden=n>0;document.getElementById('gcount').textContent=(t||cat)?n+(n===1?' guide':' guides'):''}"
-          "q.addEventListener('input',run);chips.forEach(function(c){c.addEventListener('click',function(){cat=c.getAttribute('data-c');chips.forEach(function(x){x.className='chip'+(x===c?' on':'')});run()})});})();</script>")
+          "q.addEventListener('input',run);chips.forEach(function(c){c.addEventListener('click',function(){cat=c.getAttribute('data-c');chips.forEach(function(x){x.className='chip'+(x===c?' on':'')});run()})});var P=new URLSearchParams(location.search),pq=P.get('q'),pc=P.get('c');if(pq)q.value=pq.slice(0,60);if(pc){chips.forEach(function(x){if(x.getAttribute('data-c')===pc){cat=pc;chips.forEach(function(y){y.className='chip'+(y===x?' on':'')})}})}if(pq||pc)run();})();</script>")
     d = "Practical guides for planning a birthday in New Zealand: parties, cakes, food, venues and seasonal ideas."
     return (HEAD_TOP + f'<title>Birthday party guides | HappyBirthday.co.nz</title><meta name="description" content="{d}"><link rel="canonical" href="{SITE}/guides/">'
             f'<meta property="og:title" content="Birthday party guides | HappyBirthday.co.nz"><meta property="og:description" content="{d}"><meta property="og:type" content="website"><meta property="og:url" content="{SITE}/guides/">'
@@ -115,7 +116,9 @@ def index(guides):
 def home_block(guides):
     newest = sorted(guides, key=lambda g: (g["published"], g["slug"]), reverse=True)[:6]
     li = "".join(f'<li><a href="/guides/{g["slug"]}"><b>{html.escape(g["title"])}</b></a></li>' for g in newest)
-    return f'<!--guides-start--><section class="wrap"><h2>Party planning guides</h2><ul class="guides">{li}</ul><p><a href="/guides/">See all guides</a></p></section><!--guides-end-->'
+    cats = [c for c in CATEGORIES if any(g["category"] == c for g in guides)]
+    chips = "".join(f'<a href="/guides/?c={urllib.parse.quote(c)}">{html.escape(c)}</a>' for c in cats)
+    return f'<!--guides-start--><section class="wrap"><h2>Party planning guides</h2><p class="meta">Browse {len(guides)} guides by topic, or search them all.</p><p class="regionlinks">{chips}<a href="/guides/">Search all guides</a></p><h3>Newest</h3><ul class="guides">{li}</ul><p><a href="/guides/">See all guides</a></p></section><!--guides-end-->'
 
 
 def check_sitemap():

@@ -113,3 +113,11 @@ footer{padding:24px 0;font-size:.9rem;color:var(--muted)}
 .songbox input[type=text]{font:inherit;padding:10px 14px;border:1px solid var(--line);border-radius:999px;width:100%;max-width:340px}
 .lyr{margin:16px 0}.lyr p{font-size:1.35rem;font-weight:700;margin:6px 0;padding:6px 14px;border-radius:12px;color:var(--ink);opacity:.75;transition:background .15s}.lyr p.on{background:#ffe08a;opacity:1}
 .cheer{margin-top:10px}
+
+.explore-wrap{margin:36px 0 8px}.explore-wrap>.meta{margin:4px 0 14px}
+.explore{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.xcard{display:block;background:#fff;border:2px solid var(--c);border-radius:18px;padding:16px 18px;color:var(--ink);text-decoration:none;border-left-width:8px}
+.xcard b{display:block;font-size:1.08rem}.xcard span{display:block;margin-top:4px;font-size:.93rem;color:var(--muted)}
+.xcard:hover{background:var(--cl)}
+@media(max-width:600px){header.top .nav{width:100%;justify-content:space-between;gap:10px}.nav a{white-space:nowrap}.nav a:not(.btn){font-size:.95rem}.nav .btn{padding:7px 14px;font-size:.92rem}}
+@media(max-width:430px){.nav a[href="/about"],.nav a[href="/regions/"]{display:none}}
