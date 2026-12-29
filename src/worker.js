@@ -17,6 +17,8 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS idx_listings_status ON listings(status)",
   "CREATE TABLE IF NOT EXISTS rate_events (k TEXT, ts INTEGER)",
   "CREATE TABLE IF NOT EXISTS removed (slug TEXT PRIMARY KEY)",
+  "CREATE TABLE IF NOT EXISTS listing_views (slug TEXT, day TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (slug, day))",
+  "CREATE TABLE IF NOT EXISTS featured (slug TEXT PRIMARY KEY)",
   "CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT, topic TEXT, message TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)"
 ];
 let ready;
@@ -57,6 +59,27 @@ const note = (env, key) => env.DB.batch([
 async function listings(env) {
   const { results } = await env.DB.prepare("SELECT slug,name,category,area,city,description,website,phone,address FROM listings WHERE status='approved' ORDER BY name COLLATE NOCASE").all();
   return json(results, 200, { "Cache-Control": "public, max-age=60" });
+}
+
+
+// Popular listings: paid or hand-picked "featured" listings first, then the most-viewed in the last 30 days.
+async function popular(env) {
+  const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const { results } = await env.DB.prepare(
+    "SELECT l.slug,l.name,l.category,l.area,l.city,l.description, (f.slug IS NOT NULL) AS featured, COALESCE(v.t,0) AS views FROM listings l LEFT JOIN featured f ON f.slug=l.slug LEFT JOIN (SELECT slug, SUM(n) AS t FROM listing_views WHERE day>=? GROUP BY slug) v ON v.slug=l.slug WHERE l.status='approved' AND (f.slug IS NOT NULL OR COALESCE(v.t,0)>0) ORDER BY featured DESC, views DESC, l.name COLLATE NOCASE LIMIT 3"
+  ).bind(since).all();
+  return json(results.map(({ views, ...r }) => r), 200, { "Cache-Control": "public, max-age=300" });
+}
+const BOT = /bot|crawl|spider|slurp|preview|fetch|monitor|curl|wget|python|axios|headless|lighthouse|facebookexternalhit|embed/i;
+async function countView(request, env, slug) {
+  try {
+    if (BOT.test(request.headers.get("User-Agent") || "")) return;
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const key = "view:" + slug + ":" + ip;
+    if (await tooMany(env, key, 1, 86400)) return; // count each visitor once per listing per day
+    await note(env, key);
+    await env.DB.prepare("INSERT INTO listing_views (slug,day,n) VALUES (?,?,1) ON CONFLICT(slug,day) DO UPDATE SET n=n+1").bind(slug, new Date().toISOString().slice(0, 10)).run();
+  } catch (e) { console.error("view count failed", e); }
 }
 
 async function submit(request, env, ctx) {
@@ -177,9 +200,10 @@ const html = (title, desc, body, extra = "", status = 200) => new Response(
   `<!doctype html><html lang="en-NZ"><head>${HEAD}<title>${esc(title)}</title><meta name="description" content="${esc(desc)}">${extra}</head><body>${HEADER}${body}${FOOTER}</body></html>`,
   { status, headers: { "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
 
-async function detail(slug, env) {
+async function detail(slug, env, request, ctx) {
   const l = await env.DB.prepare("SELECT slug,name,category,area,city,description,website,phone,address FROM listings WHERE slug=? AND status='approved'").bind(slug).first();
   if (!l) return html("Listing not found | HappyBirthday.co.nz", "That listing could not be found.", '<main class="wrap prose"><h1>Listing not found</h1><p>It may have been removed. <a href="/">Browse all listings</a>.</p></main>', '<meta name="robots" content="noindex">', 404);
+  if (request && ctx) ctx.waitUntil(countView(request, env, l.slug));
   const facts = [];
   if (l.address) facts.push(`<dt>Address</dt><dd>${esc(l.address)}</dd>`);
   if (l.phone) facts.push(`<dt>Phone</dt><dd>${esc(l.phone)}</dd>`);
@@ -233,6 +257,7 @@ export default {
     try {
       await init(env);
       if (p === "/api/listings" && m === "GET") return listings(env);
+      if (p === "/api/popular" && m === "GET") return popular(env);
       if (p === "/api/submit" && m === "POST") return submit(request, env, ctx);
       if (p === "/api/contact" && m === "POST") return contact(request, env, ctx);
       if (p === "/api/admin/listings" && m === "GET") return admin(request, env, () => adminList(url, env));
@@ -240,7 +265,7 @@ export default {
       if (p === "/api/admin/delete" && m === "POST") return admin(request, env, () => adminDelete(request, env));
       if (p === "/api/admin/status" && m === "POST") return admin(request, env, () => adminStatus(request, env));
       if (p.startsWith("/api/")) return json({ error: "Not found." }, 404);
-      if (p.startsWith("/listing/") && m === "GET") return detail(decodeURIComponent(p.slice(9)), env);
+      if (p.startsWith("/listing/") && m === "GET") return detail(decodeURIComponent(p.slice(9)), env, request, ctx);
       if ((p === "/regions" || p === "/regions/") && m === "GET") return regionIndex();
       if (p.startsWith("/regions/") && m === "GET") return regionPage(decodeURIComponent(p.slice(9)).replace(/\/$/, ""), env);
       if (p === "/sitemap.xml") return sitemap(env);
