@@ -17,8 +17,8 @@ GTM_HEAD = """<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
 GTM_BODY = '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KD7LKPSB" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>'
 ADS = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6290013689261991" crossorigin="anonymous"></script>'
 HEAD_TOP = '<!doctype html><html lang="en-NZ"><head><meta charset="utf-8">' + GTM_HEAD + '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css">'
-HDR = '</head><body>' + GTM_BODY + '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about.html">About</a><a class="btn" href="/submit.html">Add your business</a></nav></div></header>'
-FTR = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/cakes">Cakes</a><a href="/venues">Venues</a><a href="/entertainers">Entertainers</a><a href="/supplies">Supplies</a><a href="/food">Food</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a><a href="/disclaimer.html">Disclaimer</a></div></footer></body></html>'
+HDR = '</head><body>' + GTM_BODY + '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about">About</a><a class="btn" href="/submit">Add your business</a></nav></div></header>'
+FTR = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/cakes">Cakes</a><a href="/venues">Venues</a><a href="/entertainers">Entertainers</a><a href="/supplies">Supplies</a><a href="/food">Food</a><a href="/planner">Planner</a><a href="/games">Games</a><a href="/calendar">Calendar</a><a href="/shortlist">Shortlist</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/disclaimer">Disclaimer</a></div></footer></body></html>'
 SOCIAL = '<meta property="og:site_name" content="Happy Birthday NZ"><meta property="og:locale" content="en_NZ"><meta property="og:image" content="%s"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="%s">' % (IMG, IMG)
 
 
@@ -49,14 +49,20 @@ def load():
         if titles.count(t) > 1:
             errors.append(f"duplicate title: {t}")
     for g in guides:
-        for href in re.findall(r'href="/guides/([a-z0-9-]+)\.html"', g.get("body", "")):
+        for href in re.findall(r'href="/guides/([a-z0-9-]+)(?:\.html)?"', g.get("body", "")):
             if href not in slugs:
                 errors.append(f"{g.get('slug')}: link to missing guide /guides/{href}.html")
     return guides, errors
 
 
+def clean_links(body):
+    """Links are written without .html, so rewrite old-style internal links."""
+    return re.sub(r'(href="/(?!admin)[a-z0-9/-]+)\.html([?"#])', r'\1\2', body)
+
+
 def page(g, guides):
-    url = f"{SITE}/guides/{g['slug']}.html"
+    g = dict(g, body=clean_links(g["body"]))
+    url = f"{SITE}/guides/{g['slug']}"
     t, d = html.escape(g["title"]), html.escape(g["description"], quote=True)
     ld = json.dumps({"@context": "https://schema.org", "@type": "Article", "headline": g["title"], "description": g["description"],
                      "datePublished": g["published"], "dateModified": g.get("modified", g["published"]), "mainEntityOfPage": url,
@@ -67,14 +73,14 @@ def page(g, guides):
     same = [x for x in others if x["category"] == g["category"]]
     rest = [x for x in others if x["category"] != g["category"]]
     related = (sorted(same, key=lambda x: x["published"], reverse=True) + sorted(rest, key=lambda x: x["published"], reverse=True))[:3]
-    rel = "".join(f'<li><a href="/guides/{x["slug"]}.html">{html.escape(x["title"])}</a></li>' for x in related)
+    rel = "".join(f'<li><a href="/guides/{x["slug"]}">{html.escape(x["title"])}</a></li>' for x in related)
     when = g["published"]
     return (HEAD_TOP + f'<title>{t} | HappyBirthday.co.nz</title><meta name="description" content="{d}"><link rel="canonical" href="{url}">'
             f'<meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:type" content="article"><meta property="og:url" content="{url}">'
             + SOCIAL + f'<script type="application/ld+json">{ld}</script>' + ADS + HDR +
             f'<main class="wrap prose"><p class="crumb"><a href="/guides/">Guides</a> &middot; {html.escape(g["category"])}</p><h1>{t}</h1>'
             f'<p class="meta">By the Happy Birthday NZ team &middot; Published {pretty(when)}</p>' + g["body"] +
-            f'<h2>More guides</h2><ul>{rel}</ul><p class="meta">General guidance only. Check details with each business before you book. See our <a href="/disclaimer.html">disclaimer</a>.</p></main>' + FTR)
+            f'<h2>More guides</h2><ul>{rel}</ul><p class="meta">General guidance only. Check details with each business before you book. See our <a href="/disclaimer">disclaimer</a>.</p></main>' + FTR)
 
 
 def pretty(iso):
@@ -91,7 +97,7 @@ def index(guides):
         if not items:
             continue
         sections += f'<h2>{html.escape(c)}</h2><ul class="guides">' + "".join(
-            f'<li><a href="/guides/{g["slug"]}.html"><b>{html.escape(g["title"])}</b></a><br><span>{html.escape(g["description"])}</span></li>' for g in items) + "</ul>"
+            f'<li><a href="/guides/{g["slug"]}"><b>{html.escape(g["title"])}</b></a><br><span>{html.escape(g["description"])}</span></li>' for g in items) + "</ul>"
     d = "Practical guides for planning a birthday in New Zealand: parties, cakes, food, venues and seasonal ideas."
     return (HEAD_TOP + f'<title>Birthday party guides | HappyBirthday.co.nz</title><meta name="description" content="{d}"><link rel="canonical" href="{SITE}/guides/">'
             f'<meta property="og:title" content="Birthday party guides | HappyBirthday.co.nz"><meta property="og:description" content="{d}"><meta property="og:type" content="website"><meta property="og:url" content="{SITE}/guides/">'
@@ -101,7 +107,7 @@ def index(guides):
 
 def home_block(guides):
     newest = sorted(guides, key=lambda g: (g["published"], g["slug"]), reverse=True)[:6]
-    li = "".join(f'<li><a href="/guides/{g["slug"]}.html"><b>{html.escape(g["title"])}</b></a></li>' for g in newest)
+    li = "".join(f'<li><a href="/guides/{g["slug"]}"><b>{html.escape(g["title"])}</b></a></li>' for g in newest)
     return f'<!--guides-start--><section class="wrap"><h2>Party planning guides</h2><ul class="guides">{li}</ul><p><a href="/guides/">See all guides</a></p></section><!--guides-end-->'
 
 

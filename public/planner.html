@@ -1,0 +1,63 @@
+<!doctype html><html lang="en-NZ"><head><meta charset="utf-8"><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-KD7LKPSB');</script><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css"><title>Birthday party planner and checklist | HappyBirthday.co.nz</title><meta name="description" content="Pick your party date and get a dated checklist of everything to book, buy and prepare, with tick boxes saved on your device. Free, no sign-up."><link rel="canonical" href="https://happybirthday.co.nz/planner"><meta property="og:title" content="Birthday party planner and checklist | HappyBirthday.co.nz"><meta property="og:description" content="Pick your party date and get a dated checklist of everything to book, buy and prepare, with tick boxes saved on your device. Free, no sign-up."><meta property="og:type" content="website"><meta property="og:url" content="https://happybirthday.co.nz/planner"><meta property="og:site_name" content="Happy Birthday NZ"><meta property="og:locale" content="en_NZ"><meta property="og:image" content="https://happybirthday.co.nz/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://happybirthday.co.nz/og.png"><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6290013689261991" crossorigin="anonymous"></script></head><body><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KD7LKPSB" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about">About</a><a class="btn" href="/submit">Add your business</a></nav></div></header><main class="wrap prose wide"><h1>Birthday party planner</h1>
+<p class="lead">Pick your party date and get a checklist with a due date for every job, from eight weeks out to the thank-you messages. Tick things off as you go. Your list is saved on this device only, so nothing is sent to us.</p>
+<div class="plannerbar"><label>Party date <input type="date" id="pd"></label><button class="btn" id="go" type="button">Make my checklist</button><button class="btn ghost" id="print" type="button" hidden>Print</button><button class="btn ghost" id="reset" type="button" hidden>Start again</button></div>
+<p id="pmsg" class="meta" role="status"></p>
+<div id="plan"></div>
+<p class="note">Dates are a guide. Book popular venues, entertainers and cake makers as early as you can. See also our <a href="/guides/birthday-party-planning-checklist-nz">planning checklist guide</a>, <a href="/calendar">school holiday calendar</a> and <a href="/games">party games</a>.</p></main></main><footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/cakes">Cakes</a><a href="/venues">Venues</a><a href="/entertainers">Entertainers</a><a href="/supplies">Supplies</a><a href="/food">Food</a><a href="/planner">Planner</a><a href="/games">Games</a><a href="/calendar">Calendar</a><a href="/shortlist">Shortlist</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/disclaimer">Disclaimer</a></div></footer><script>
+(function(){
+const T=[
+[-56,"Set a budget","Write down the big costs: venue, food, cake, entertainer and extras.",""],
+[-56,"Pick the date and a backup date","Check school holidays and long weekends first.","/calendar"],
+[-56,"Draft the guest list","The whole class, a few close friends or family only?",""],
+[-49,"Book the venue and any popular entertainer","Ask about deposits, cancellation and bad weather.","/venues"],
+[-35,"Order the cake","Ask how much notice they need and whether they handle allergies.","/cakes"],
+[-35,"Send invitations","Date, start and finish times, address, RSVP date and a contact number.",""],
+[-28,"Book hire items","Tables, chairs, a bouncy castle or a marquee.","/supplies"],
+[-28,"Choose the food plan or book a caterer","Get written quotes for the same numbers.","/food"],
+[-21,"Chase RSVPs and ask about allergies","Ask about dietary needs and anything a guest cannot do.",""],
+[-21,"Plan the games and a run sheet","Write start, food, cake and finish times.","/games"],
+[-14,"Buy decorations, loot bags and tableware",""," "],
+[-14,"Plan a wet-weather option","Needed if any of the party is outdoors.","/guides/wet-weather-backup-plan-birthday-party-nz"],
+[-14,"Ask a few adults to help on the day","Agree who does what.",""],
+[-7,"Confirm bookings","Venue, caterer, cake maker and entertainer: times, delivery or pickup.",""],
+[-7,"Give final numbers to anyone catering",""," "],
+[-5,"Buy perishable food and drinks","Make space in the fridge.",""],
+[-3,"Check the weather forecast","Decide on the backup plan if needed.",""],
+[-2,"Wrap the present and prepare the music","Charge the camera or phone.",""],
+[-1,"Prepare make-ahead food and pack a party kit","Scissors, tape, bin bags, wet wipes, first aid kit, spare candles, sunscreen if outdoors.",""],
+[-1,"Collect the cake if it is not being delivered","Decide where it will be stored.",""],
+[0,"Party day","Start setup early. Put out allergy information and keep those foods separate. Note who arrives and who has been picked up.",""],
+[1,"Send thank-you messages","Write down who gave what while you remember.",""],
+[2,"Pay final invoices and return hire items","Collect any deposit that is refundable. Leave a review for businesses that did well.",""]
+];
+const KEY="hb_plan",$=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let st={date:"",done:[]};
+try{const s=JSON.parse(localStorage.getItem(KEY)||"null");if(s&&/^\d{4}-\d{2}-\d{2}$/.test(s.date)&&Array.isArray(s.done))st=s}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const parse=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const fmt=d=>d.toLocaleDateString("en-NZ",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
+function draw(){
+  const out=$("plan");out.textContent="";$("print").hidden=$("reset").hidden=!st.date;if(!st.date){return}
+  const pd=parse(st.date),today=new Date();today.setHours(0,0,0,0);
+  const days=Math.round((pd-today)/864e5);
+  $("pd").value=st.date;
+  $("pmsg").textContent=days>0?"Your party is on "+fmt(pd)+": "+days+" day"+(days===1?"":"s")+" to go.":days===0?"Your party is today!":"That date has passed. Pick a new date to plan your next party.";
+  const left=T.filter((t,i)=>!st.done.includes(i)).length;
+  let html='<p class="meta">'+(T.length-left)+" of "+T.length+" jobs done.</p>",last="";
+  T.forEach((t,i)=>{
+    const due=new Date(pd);due.setDate(due.getDate()+t[0]);
+    const key=due.toDateString();const done=st.done.includes(i);
+    const late=!done&&due<today;
+    if(key!==last){html+='<h3 class="pdate">'+esc(fmt(due))+(t[0]===0?" (party day)":"")+"</h3>";last=key}
+    html+='<label class="ptask'+(done?" done":"")+(late?" late":"")+'"><input type="checkbox" data-i="'+i+'"'+(done?" checked":"")+'><span><b>'+esc(t[1])+"</b>"+(late?' <em class="tagl">Do now</em>':"")+(t[2].trim()?"<br><small>"+esc(t[2])+(t[3].trim()?' <a href="'+t[3]+'">Open</a>':"")+"</small>":"")+"</span></label>";
+  });
+  out.innerHTML=html;
+  out.querySelectorAll("input[type=checkbox]").forEach(b=>b.onchange=()=>{const i=Number(b.dataset.i);st.done=b.checked?[...new Set([...st.done,i])]:st.done.filter(x=>x!==i);save();draw()});
+}
+$("go").onclick=()=>{const v=$("pd").value;if(!/^\d{4}-\d{2}-\d{2}$/.test(v)){$("pmsg").textContent="Please choose a date.";return}st={date:v,done:st.date===v?st.done:[]};save();draw()};
+$("reset").onclick=()=>{if(confirm("Clear this checklist?")){st={date:"",done:[]};save();$("pd").value="";$("pmsg").textContent="";draw()}};
+$("print").onclick=()=>window.print();
+draw();
+})();
+</script><script src="/shortlist.js" defer></script></body></html>

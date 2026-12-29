@@ -1,0 +1,35 @@
+<!doctype html><html lang="en-NZ"><head><meta charset="utf-8"><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-KD7LKPSB');</script><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css"><title>My shortlist | HappyBirthday.co.nz</title><meta name="description" content="Your saved birthday party businesses."><link rel="canonical" href="https://happybirthday.co.nz/shortlist"><meta property="og:title" content="My shortlist | HappyBirthday.co.nz"><meta property="og:description" content="Your saved birthday party businesses."><meta property="og:type" content="website"><meta property="og:url" content="https://happybirthday.co.nz/shortlist"><meta property="og:site_name" content="Happy Birthday NZ"><meta property="og:locale" content="en_NZ"><meta property="og:image" content="https://happybirthday.co.nz/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://happybirthday.co.nz/og.png"><meta name="robots" content="noindex,follow"><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6290013689261991" crossorigin="anonymous"></script></head><body><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KD7LKPSB" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about">About</a><a class="btn" href="/submit">Add your business</a></nav></div></header><main class="wrap prose wide"><h1>My shortlist</h1>
+<p class="lead" id="sl-lead">Businesses you save with the heart button appear here. Your shortlist is kept on this device only.</p>
+<div id="sl-actions" class="plannerbar" hidden></div>
+<p id="sl-msg" class="meta" role="status"></p>
+<div id="sl-grid" class="grid"></div></main></main><footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/cakes">Cakes</a><a href="/venues">Venues</a><a href="/entertainers">Entertainers</a><a href="/supplies">Supplies</a><a href="/food">Food</a><a href="/planner">Planner</a><a href="/games">Games</a><a href="/calendar">Calendar</a><a href="/shortlist">Shortlist</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/disclaimer">Disclaimer</a></div></footer><script>
+(function(){
+const $=id=>document.getElementById(id),KEY="hb_short";
+const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ok=s=>/^[a-z0-9-]{1,80}$/.test(s);
+const getL=()=>{try{return JSON.parse(localStorage.getItem(KEY)||"[]").filter(ok)}catch(e){return[]}};
+const setL=a=>{try{localStorage.setItem(KEY,JSON.stringify([...new Set(a)].slice(0,50)))}catch(e){}};
+const q=new URLSearchParams(location.search).get("s");
+const shared=q?q.split(",").filter(ok).slice(0,50):null;
+let all=[];
+function draw(){
+  const slugs=shared||getL();const by=Object.fromEntries(all.map(x=>[x.slug,x]));
+  const rows=slugs.map(s=>by[s]).filter(Boolean);
+  const g=$("sl-grid");g.textContent="";
+  $("sl-lead").textContent=shared?"Someone shared this shortlist with you.":"Businesses you save with the heart button appear here. Your shortlist is kept on this device only.";
+  const act=$("sl-actions");act.textContent="";act.hidden=!rows.length;
+  if(!rows.length){$("sl-msg").innerHTML=shared?"None of those businesses could be found.":'Nothing saved yet. Browse the <a href="/">directory</a> and tap the heart on a listing to save it.';return}
+  $("sl-msg").textContent=rows.length+(rows.length===1?" business":" businesses");
+  const btn=(t,f,ghost)=>{const b=document.createElement("button");b.type="button";b.className="btn"+(ghost?" ghost":"");b.textContent=t;b.onclick=f;act.appendChild(b)};
+  const link=location.origin+"/shortlist?s="+slugs.filter(s=>by[s]).join(",");
+  btn("Copy share link",async()=>{try{await navigator.clipboard.writeText(link);$("sl-msg").textContent="Link copied. Anyone with it can see this list."}catch(e){prompt("Copy this link:",link)}});
+  if(shared)btn("Add all to my shortlist",()=>{setL([...getL(),...slugs]);location.href="/shortlist"},true);
+  else btn("Clear shortlist",()=>{if(confirm("Remove everything from your shortlist?")){setL([]);draw()}},true);
+  rows.forEach(x=>{const a=document.createElement("article");a.className="card c-"+x.category+(x.featured?" feat":"");
+    a.innerHTML='<h3><a href="/listing/'+esc(x.slug)+'">'+esc(x.name)+'</a></h3>'+(x.featured?'<span class="tag star">Early supporter</span>':"")+(x.cuisine?'<span class="tag">'+esc(x.cuisine)+"</span>":"")+'<span class="tag" style="background:#fff;color:var(--ink)">'+esc(x.area==="All of NZ"?"All of NZ":(x.city?x.city+", ":"")+x.area)+"</span><p>"+esc(x.description)+"</p>"+(x.phone?'<p class="meta"><a href="tel:'+esc(x.phone.replace(/[^0-9+]/g,""))+'">'+esc(x.phone)+"</a></p>":"")+(/^https?:\/\//.test(x.website)?'<p><a href="'+esc(x.website)+'" rel="noopener nofollow" target="_blank">Visit website</a></p>':"");
+    if(!shared){const r=document.createElement("button");r.type="button";r.className="btn ghost";r.textContent="Remove";r.onclick=()=>{setL(getL().filter(s=>s!==x.slug));draw()};a.appendChild(r)}
+    g.appendChild(a)});
+}
+fetch("/api/listings").then(r=>r.json()).then(d=>{all=d;draw()}).catch(()=>{$("sl-msg").textContent="Could not load listings. Please refresh."});
+})();
+</script><script src="/shortlist.js" defer></script></body></html>
