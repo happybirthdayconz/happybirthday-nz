@@ -384,7 +384,7 @@ async function adminSendInstructions(request, env) {
     return json({ ok: true });
   } catch (e) {
     console.error("Supporter email failed", e);
-    return json({ error: "The email could not be sent from the site (it may only be allowed to email your own address).", subject: m.subject, text: m.text }, 502);
+    return json({ error: "The email could not be sent from the site (it may only be allowed to email your own address). Reason: " + String((e && e.message) || e).slice(0, 200), subject: m.subject, text: m.text }, 502);
   }
 }
 
