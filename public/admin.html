@@ -29,13 +29,13 @@ async function emailInstr(r,card){const to=(prompt("Send the photo and details i
 try{await api("/api/admin/email-instructions",{method:"POST",body:JSON.stringify({id:r.id,to})});alert("Email sent to "+to+".")}
 catch(e){const j=e.data||{};if(!j.text){alert(e.message);return}
 const old=card.querySelector(".mailbox");if(old)old.remove();
-const box=el("div",null,"subpanel mailbox");box.appendChild(el("p","The site cannot email "+to+" itself (Cloudflare only sends to verified addresses). Use one of these to send it from your own email:","meta"));
+const box=el("div",null,"subpanel mailbox");box.appendChild(el("h4","Send this email to "+to));box.appendChild(el("p","The site cannot send it for you, so send it from your own email:","meta"));
 const act=el("div",null,"actions");
 const g=el("a","Open in Gmail","btn");g.target="_blank";g.rel="noopener";g.href="https://mail.google.com/mail/?view=cm&fs=1&to="+encodeURIComponent(to)+"&su="+encodeURIComponent(j.subject)+"&body="+encodeURIComponent(j.text);act.appendChild(g);
 const m=el("a","Open in email program","btn ghost");m.href="mailto:"+encodeURIComponent(to)+"?subject="+encodeURIComponent(j.subject)+"&body="+encodeURIComponent(j.text);act.appendChild(m);
 const cp=el("button","Copy the email text","btn ghost");cp.type="button";cp.onclick=async()=>{try{await navigator.clipboard.writeText("To: "+to+"\nSubject: "+j.subject+"\n\n"+j.text);cp.textContent="Copied"}catch(x){ta.select();cp.textContent="Select and copy below"}};act.appendChild(cp);
 const cl=el("button","Close","btn ghost");cl.type="button";cl.onclick=()=>box.remove();act.appendChild(cl);
-box.appendChild(act);const ta=document.createElement("textarea");ta.readOnly=true;ta.rows=10;ta.value=j.text;box.appendChild(ta);card.appendChild(box)}}
+box.appendChild(act);const ta=document.createElement("textarea");ta.readOnly=true;ta.rows=14;ta.value=j.text;box.appendChild(ta);card.appendChild(box)}}
 async function details(r,card,btn){const old=card.querySelector(".subpanel");if(old){old.remove();return}
 const box=el("div",null,"subpanel");card.appendChild(box);box.textContent="Loading...";
 let x;try{x=await api("/api/admin/extra?id="+r.id)}catch(e){box.textContent=e.message;return}
