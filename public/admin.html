@@ -1,17 +1,18 @@
 <!doctype html><html lang="en-NZ"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css"><title>Admin | HappyBirthday.co.nz</title><meta name="description" content="Admin"><meta name="robots" content="noindex"></head><body><header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/about.html">About</a><a class="btn" href="/submit.html">Add your business</a></nav></div></header><main class="wrap"><h1 style="font-size:2.2rem;margin-top:36px">Admin</h1>
 <form id="login" class="form"><label>Password<input type="password" id="pw" autocomplete="current-password" required></label><button class="btn" type="submit">Sign in</button><div id="lmsg" role="alert"></div></form>
-<section id="panel" hidden><div class="tabs"><button class="btn" data-s="pending">Pending</button><button class="btn ghost" data-s="approved">Approved</button><button class="btn ghost" data-s="rejected">Rejected</button><button class="btn ghost" id="out">Sign out</button></div><div id="list"></div></section></main><footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a></div></footer><script>
+<section id="panel" hidden><div class="tabs"><button class="btn" data-s="pending">Pending</button><button class="btn ghost" data-s="approved">Approved</button><button class="btn ghost" data-s="rejected">Rejected</button><button class="btn ghost" id="statsBtn">Stats</button><button class="btn ghost" id="out">Sign out</button></div><div id="list"></div></section></main><footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a></div></footer><script>
 const CATS={cakes:"Cake shops and bakers",venues:"Party venues",entertainers:"Entertainers and kids' shows",supplies:"Party supplies and decorations",food:"Party food and catering"};
 let pw=sessionStorage.getItem("hbpw")||"",tab="pending";
 const $=id=>document.getElementById(id);
 const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
 async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{"Authorization":"Bearer "+pw,"Content-Type":"application/json"}});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Request failed");return j}
 function show(on){$("login").hidden=on;$("panel").hidden=!on}
-function tabs(){document.querySelectorAll("[data-s]").forEach(b=>b.className="btn"+(b.dataset.s===tab?"":" ghost"))}
+function tabs(){document.querySelectorAll("[data-s]").forEach(b=>b.className="btn"+(b.dataset.s===tab?"":" ghost"));$("statsBtn").className="btn"+(tab==="stats"?"":" ghost")}
 async function del(id){try{await api("/api/admin/delete",{method:"POST",body:JSON.stringify({id})});load()}catch(e){alert(e.message)}}
 async function counts(){try{const c=await api("/api/admin/counts");document.querySelectorAll("[data-s]").forEach(b=>{b.textContent=b.dataset.s[0].toUpperCase()+b.dataset.s.slice(1)+" ("+c[b.dataset.s]+")"})}catch(e){}}
 async function set(id,status){try{await api("/api/admin/status",{method:"POST",body:JSON.stringify({id,status})});load()}catch(e){alert(e.message)}}
 async function load(){tabs();const list=$("list");list.textContent="Loading...";
+if(tab==="stats")return stats();
 try{const rows=await api("/api/admin/listings?status="+tab);show(true);counts();list.textContent="";
 if(!rows.length){list.appendChild(el("p","Nothing here."));return}
 rows.forEach(r=>{const c=el("div",null,"row");c.appendChild(el("h3",r.name));
@@ -22,8 +23,30 @@ if(tab==="pending"){b("Approve","approved");b("Reject","rejected",1)}else if(tab
 const d=el("button","Delete permanently","btn ghost");d.type="button";d.onclick=()=>{if(confirm("Delete \""+r.name+"\" permanently? This cannot be undone."))del(r.id)};a.appendChild(d);
 c.appendChild(a);list.appendChild(c)})}
 catch(e){show(false);sessionStorage.removeItem("hbpw");$("lmsg").className="msg err";$("lmsg").textContent=e.message}}
+
+let sdays="30",srows=[];
+const COLS=[["name","Listing"],["area","Region"],["views","Page views"],["card","Listing clicks"],["website","Website clicks"],["phone","Phone clicks"],["clicks","Total clicks"]];
+async function stats(){const list=$("list");list.textContent="Loading...";
+try{const j=await api("/api/admin/stats?days="+sdays);show(true);srows=j.rows;counts();drawStats()}
+catch(e){show(false);sessionStorage.removeItem("hbpw");$("lmsg").className="msg err";$("lmsg").textContent=e.message}}
+function drawStats(){const list=$("list");list.textContent="";
+const bar=el("div",null,"actions");
+const sel=el("select");[["7","Last 7 days"],["30","Last 30 days"],["90","Last 90 days"],["365","Last year"],["0","All time"]].forEach(([v,t])=>{const o=el("option",t);o.value=v;if(v===sdays)o.selected=true;sel.appendChild(o)});sel.onchange=()=>{sdays=sel.value;stats()};
+const f=el("input");f.placeholder="Filter by name or region";f.value=window._sf||"";f.oninput=()=>{window._sf=f.value;fill()};
+const dl=el("button","Download CSV","btn ghost");dl.type="button";
+bar.appendChild(sel);bar.appendChild(f);bar.appendChild(dl);list.appendChild(bar);
+const sum=el("p",null,"meta");list.appendChild(sum);
+const wrap=el("div",null,"statswrap");const tb=el("table",null,"stats");wrap.appendChild(tb);list.appendChild(wrap);
+function rows(){const q=(f.value||"").toLowerCase();return srows.filter(r=>!q||(r.name+" "+r.area+" "+r.city).toLowerCase().includes(q))}
+function fill(){const rs=rows();tb.textContent="";const h=el("tr");COLS.forEach(([k,t])=>h.appendChild(el("th",t)));tb.appendChild(h);
+rs.forEach(r=>{const tr=el("tr");COLS.forEach(([k])=>{const td=el("td",k==="name"?r.name:(r[k]??""));if(k!=="name"&&k!=="area")td.className="num";tr.appendChild(td)});tb.appendChild(tr)});
+const t=k=>rs.reduce((a,r)=>a+r[k],0);sum.textContent=rs.length+" listings. Page views: "+t("views")+". Listing clicks: "+t("card")+". Website clicks: "+t("website")+". Phone clicks: "+t("phone")+". Total clicks: "+t("clicks")+"."}
+dl.onclick=()=>{const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const rs=rows();const csv=[COLS.map(c=>q(c[1])).join(",")].concat(rs.map(r=>COLS.map(([k])=>q(r[k])).join(","))).join("\n");
+const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="listing-stats-"+(sdays==="0"?"all-time":sdays+"-days")+".csv";a.click()};
+fill()}
 $("login").addEventListener("submit",e=>{e.preventDefault();pw=$("pw").value;sessionStorage.setItem("hbpw",pw);$("pw").value="";$("lmsg").textContent="";$("lmsg").className="";load()});
 document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{tab=b.dataset.s;load()});
+$("statsBtn").onclick=()=>{tab="stats";load()};
 $("out").onclick=()=>{sessionStorage.removeItem("hbpw");pw="";show(false)};
 if(pw)load();else show(false);
 </script></body></html>

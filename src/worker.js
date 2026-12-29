@@ -17,6 +17,7 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS idx_listings_status ON listings(status)",
   "CREATE TABLE IF NOT EXISTS rate_events (k TEXT, ts INTEGER)",
   "CREATE TABLE IF NOT EXISTS removed (slug TEXT PRIMARY KEY)",
+  "CREATE TABLE IF NOT EXISTS listing_events (slug TEXT, day TEXT, type TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (slug, day, type))",
   "CREATE TABLE IF NOT EXISTS listing_views (slug TEXT, day TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (slug, day))",
   "CREATE TABLE IF NOT EXISTS featured (slug TEXT PRIMARY KEY)",
   "CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT, topic TEXT, message TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)"
@@ -66,7 +67,7 @@ async function listings(env) {
 async function popular(env) {
   const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
   const { results } = await env.DB.prepare(
-    "SELECT l.slug,l.name,l.category,l.area,l.city,l.description, (f.slug IS NOT NULL) AS featured, COALESCE(v.t,0) AS views FROM listings l LEFT JOIN featured f ON f.slug=l.slug LEFT JOIN (SELECT slug, SUM(n) AS t FROM listing_views WHERE day>=? GROUP BY slug) v ON v.slug=l.slug WHERE l.status='approved' AND (f.slug IS NOT NULL OR COALESCE(v.t,0)>0) ORDER BY featured DESC, views DESC, l.name COLLATE NOCASE LIMIT 3"
+    "SELECT l.slug,l.name,l.category,l.area,l.city,l.description, (f.slug IS NOT NULL) AS featured, COALESCE(v.t,0) AS views FROM listings l LEFT JOIN featured f ON f.slug=l.slug LEFT JOIN (SELECT slug, SUM(n) AS t FROM listing_events WHERE type='view' AND day>=? GROUP BY slug) v ON v.slug=l.slug WHERE l.status='approved' AND (f.slug IS NOT NULL OR COALESCE(v.t,0)>0) ORDER BY featured DESC, views DESC, l.name COLLATE NOCASE LIMIT 3"
   ).bind(since).all();
   return json(results.map(({ views, ...r }) => r), 200, { "Cache-Control": "public, max-age=300" });
 }
@@ -78,8 +79,38 @@ async function countView(request, env, slug) {
     const key = "view:" + slug + ":" + ip;
     if (await tooMany(env, key, 1, 86400)) return; // count each visitor once per listing per day
     await note(env, key);
-    await env.DB.prepare("INSERT INTO listing_views (slug,day,n) VALUES (?,?,1) ON CONFLICT(slug,day) DO UPDATE SET n=n+1").bind(slug, new Date().toISOString().slice(0, 10)).run();
+    await recordEvent(env, slug, "view");
   } catch (e) { console.error("view count failed", e); }
+}
+
+
+const EVENT_TYPES = ["card", "website", "phone"];
+const recordEvent = (env, slug, type) => env.DB.prepare("INSERT INTO listing_events (slug,day,type,n) VALUES (?,?,?,1) ON CONFLICT(slug,day,type) DO UPDATE SET n=n+1").bind(slug, new Date().toISOString().slice(0, 10), type).run();
+// Clicks on listing links (sent by /track.js). One click per visitor, listing and type per hour; bots are ignored.
+async function track(request, env) {
+  try {
+    if (BOT.test(request.headers.get("User-Agent") || "")) return json({ ok: true });
+    const d = await request.json();
+    const slug = String(d.slug || "").slice(0, 80), type = String(d.type || "");
+    if (!slug || !EVENT_TYPES.includes(type)) return json({ ok: true });
+    const key = "click:" + type + ":" + slug + ":" + (request.headers.get("CF-Connecting-IP") || "unknown");
+    if (await tooMany(env, key, 1, 3600)) return json({ ok: true });
+    const l = await env.DB.prepare("SELECT 1 AS x FROM listings WHERE slug=? AND status='approved'").bind(slug).first();
+    if (!l) return json({ ok: true });
+    await note(env, key);
+    await recordEvent(env, slug, type);
+  } catch (e) { console.error("track failed", e); }
+  return json({ ok: true });
+}
+async function adminStats(url, env) {
+  const days = Math.min(Math.max(parseInt(url.searchParams.get("days") || "30", 10) || 0, 0), 3650);
+  const since = days ? new Date(Date.now() - days * 86400000).toISOString().slice(0, 10) : "0000-00-00";
+  const { results } = await env.DB.prepare(
+    "SELECT l.slug,l.name,l.category,l.area,l.city, COALESCE(SUM(CASE WHEN e.type='view' THEN e.n END),0) AS views, COALESCE(SUM(CASE WHEN e.type='card' THEN e.n END),0) AS card, COALESCE(SUM(CASE WHEN e.type='website' THEN e.n END),0) AS website, COALESCE(SUM(CASE WHEN e.type='phone' THEN e.n END),0) AS phone FROM listings l LEFT JOIN listing_events e ON e.slug=l.slug AND e.day>=? WHERE l.status='approved' GROUP BY l.slug ORDER BY views DESC, l.name COLLATE NOCASE"
+  ).bind(since).all();
+  const rows = results.map((r) => ({ ...r, clicks: r.card + r.website + r.phone }));
+  rows.sort((a, b) => b.views + b.clicks - (a.views + a.clicks) || a.name.localeCompare(b.name));
+  return json({ days, rows });
 }
 
 async function submit(request, env, ctx) {
@@ -206,13 +237,13 @@ async function detail(slug, env, request, ctx) {
   if (request && ctx) ctx.waitUntil(countView(request, env, l.slug));
   const facts = [];
   if (l.address) facts.push(`<dt>Address</dt><dd>${esc(l.address)}</dd>`);
-  if (l.phone) facts.push(`<dt>Phone</dt><dd>${esc(l.phone)}</dd>`);
-  if (/^https?:\/\//.test(l.website)) facts.push(`<dt>Website</dt><dd><a href="${esc(l.website)}" rel="noopener nofollow" target="_blank">${esc(l.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a></dd>`);
+  if (l.phone) facts.push(`<dt>Phone</dt><dd><a href="tel:${esc(l.phone.replace(/[^0-9+]/g, ""))}" data-track="phone" data-slug="${esc(l.slug)}">${esc(l.phone)}</a></dd>`);
+  if (/^https?:\/\//.test(l.website)) facts.push(`<dt>Website</dt><dd><a href="${esc(l.website)}" rel="noopener nofollow" target="_blank" data-track="website" data-slug="${esc(l.slug)}">${esc(l.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a></dd>`);
   const ld = { "@context": "https://schema.org", "@type": "LocalBusiness", name: l.name, description: l.description };
   if (l.website) ld.url = l.website;
   if (l.phone) ld.telephone = l.phone;
   if (l.address) ld.address = l.address;
-  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a>${REGIONS.find((x) => x.name === l.area) ? ` · <a href="/regions/${REGIONS.find((x) => x.name === l.area).slug}">${esc(l.area)}</a>` : ""}</p><article class="card big c-${esc(l.category)}"><h1>${esc(l.name)}</h1><span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<div class="ad-slot" data-slot="listing"></div><p class="note">Is this your business? <a href="/contact.html">Contact us</a> to update or remove this listing.</p></article></main><script src="/ads.js" defer></script>`;
+  const body = `<main class="wrap detail"><p class="crumbs"><a href="/">All listings</a>${REGIONS.find((x) => x.name === l.area) ? ` · <a href="/regions/${REGIONS.find((x) => x.name === l.area).slug}">${esc(l.area)}</a>` : ""}</p><article class="card big c-${esc(l.category)}"><h1>${esc(l.name)}</h1><span class="tag">${esc(CATS[l.category])}</span><span class="tag">${esc((l.city ? l.city + ", " : "") + l.area)}</span><p>${esc(l.description)}</p>${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}<div class="ad-slot" data-slot="listing"></div><p class="note">Is this your business? <a href="/contact.html">Contact us</a> to update or remove this listing.</p></article></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
   const extra = `<link rel="canonical" href="${SITE}/listing/${esc(l.slug)}"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
   return html(`${l.name} | ${CATS[l.category]} in ${l.area === "All of NZ" ? "New Zealand" : l.area}`, l.description.slice(0, 155), body, extra);
 }
@@ -228,12 +259,12 @@ async function regionPage(slug, env) {
   if (!r) return html("Region not found | HappyBirthday.co.nz", "That region could not be found.", '<main class="wrap prose"><h1>Region not found</h1><p><a href="/regions/">See all regions</a>.</p></main>', '<meta name="robots" content="noindex">', 404);
   const { results } = await env.DB.prepare("SELECT slug,name,category,area,city,description FROM listings WHERE status='approved' AND (area=? OR area='All of NZ') ORDER BY name COLLATE NOCASE").bind(r.name).all();
   const local = results.filter((x) => x.area === r.name), national = results.filter((x) => x.area !== r.name);
-  const card = (x) => `<article class="card c-${esc(x.category)}"><h3><a href="/listing/${esc(x.slug)}">${esc(x.name)}</a></h3><span class="tag">${esc(CATS[x.category])}</span>${x.city ? `<span class="tag" style="background:#fff;color:var(--ink)">${esc(x.city)}</span>` : ""}<p>${esc(x.description)}</p></article>`;
+  const card = (x) => `<article class="card c-${esc(x.category)}"><h3><a href="/listing/${esc(x.slug)}" data-track="card" data-slug="${esc(x.slug)}">${esc(x.name)}</a></h3><span class="tag">${esc(CATS[x.category])}</span>${x.city ? `<span class="tag" style="background:#fff;color:var(--ink)">${esc(x.city)}</span>` : ""}<p>${esc(x.description)}</p></article>`;
   const groups = Object.entries(CATS).map(([k, label]) => { const g = local.filter((x) => x.category === k); return g.length ? `<h3 class="grp">${esc(label)}</h3><div class="grid">${g.map(card).join("")}</div>` : ""; }).join("");
   const listings = local.length ? groups : `<div class="empty"><h3>No listings in ${esc(r.name)} yet</h3><p>Run a birthday business here? <a href="/submit.html">Add your free listing</a> and be the first.</p></div>`;
   const nat = national.length ? `<h2>Available across New Zealand</h2><p>These businesses serve ${esc(r.name)} as well as the rest of the country.</p><div class="grid">${national.map(card).join("")}</div>` : "";
   const others = REGIONS.filter((x) => x.slug !== r.slug).map((x) => `<a href="/regions/${x.slug}">${esc(x.name)}</a>`).join(" · ");
-  const body = `<main class="wrap prose wide"><p class="crumbs"><a href="/regions/">All regions</a></p><h1>Birthday parties in ${esc(r.name)}</h1><p class="lead">${esc(r.intro)}</p><h2>Party ideas in ${esc(r.name)}</h2><ul>${r.ideas.map((i) => `<li>${esc(i)}</li>`).join("")}</ul><h2>Planning tip</h2><p>${esc(r.tip)}</p><h2>Businesses in ${esc(r.name)}</h2>${listings}${nat}<div class="ad-slot" data-slot="listing"></div><p class="note">See also our <a href="/guides/plan-a-kids-birthday-party-nz.html">guide to planning a kids’ party</a>. Details change, so check with each business before you book.</p><h2>Other regions</h2><p class="others">${others}</p></main><script src="/ads.js" defer></script>`;
+  const body = `<main class="wrap prose wide"><p class="crumbs"><a href="/regions/">All regions</a></p><h1>Birthday parties in ${esc(r.name)}</h1><p class="lead">${esc(r.intro)}</p><h2>Party ideas in ${esc(r.name)}</h2><ul>${r.ideas.map((i) => `<li>${esc(i)}</li>`).join("")}</ul><h2>Planning tip</h2><p>${esc(r.tip)}</p><h2>Businesses in ${esc(r.name)}</h2>${listings}${nat}<div class="ad-slot" data-slot="listing"></div><p class="note">See also our <a href="/guides/plan-a-kids-birthday-party-nz.html">guide to planning a kids’ party</a>. Details change, so check with each business before you book.</p><h2>Other regions</h2><p class="others">${others}</p></main><script src="/ads.js" defer></script><script src="/track.js" defer></script>`;
   return html(`Birthday parties in ${r.name} | Venues, cakes and entertainers`, `${r.intro}`.slice(0, 155), body, `<link rel="canonical" href="${SITE}/regions/${r.slug}">`);
 }
 
@@ -258,6 +289,8 @@ export default {
       await init(env);
       if (p === "/api/listings" && m === "GET") return listings(env);
       if (p === "/api/popular" && m === "GET") return popular(env);
+      if (p === "/api/track" && m === "POST") return track(request, env);
+      if (p === "/api/admin/stats" && m === "GET") return admin(request, env, () => adminStats(url, env));
       if (p === "/api/submit" && m === "POST") return submit(request, env, ctx);
       if (p === "/api/contact" && m === "POST") return contact(request, env, ctx);
       if (p === "/api/admin/listings" && m === "GET") return admin(request, env, () => adminList(url, env));

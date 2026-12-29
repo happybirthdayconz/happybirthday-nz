@@ -86,3 +86,5 @@ footer{padding:24px 0;font-size:.9rem;color:var(--muted)}
 
 .morewrap{text-align:center;margin:26px 0 12px}.more{margin:0 auto}section.wrap{margin-top:56px}#popwrap{margin-bottom:8px}#popwrap[hidden]{display:none}
 .morewrap .more{display:inline-block;margin:0}
+
+.statswrap{overflow-x:auto;margin-top:8px}table.stats{border-collapse:collapse;width:100%;font-size:.95rem}table.stats th,table.stats td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left}table.stats td.num,table.stats th:nth-child(n+3){text-align:right}table.stats th{background:var(--bg)}
