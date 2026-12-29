@@ -18,7 +18,7 @@ GTM_BODY = '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=G
 ADS = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6290013689261991" crossorigin="anonymous"></script>'
 HEAD_TOP = '<!doctype html><html lang="en-NZ"><head><meta charset="utf-8">' + GTM_HEAD + '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css">'
 HDR = '</head><body>' + GTM_BODY + '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about">About</a><a class="btn" href="/submit">Add your business</a></nav></div></header>'
-FTR = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/cakes">Cakes</a><a href="/venues">Venues</a><a href="/entertainers">Entertainers</a><a href="/supplies">Supplies</a><a href="/food">Food</a><a href="/planner">Planner</a><a href="/games">Games</a><a href="/calendar">Calendar</a><a href="/shortlist">Shortlist</a><a href="/resources">Schools and groups</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/disclaimer">Disclaimer</a></div></footer></body></html>'
+FTR = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/cakes">Cakes</a><a href="/venues">Venues</a><a href="/entertainers">Entertainers</a><a href="/supplies">Supplies</a><a href="/food">Food</a><a href="/planner">Planner</a><a href="/games">Games</a><a href="/calendar">Calendar</a><a href="/shortlist">Shortlist</a><a href="/resources">Schools and groups</a><a href="/sitemap">Site map</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/disclaimer">Disclaimer</a></div></footer></body></html>'
 SOCIAL = '<meta property="og:site_name" content="Happy Birthday NZ"><meta property="og:locale" content="en_NZ"><meta property="og:image" content="%s"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="%s">' % (IMG, IMG)
 
 
@@ -118,6 +118,22 @@ def home_block(guides):
     return f'<!--guides-start--><section class="wrap"><h2>Party planning guides</h2><ul class="guides">{li}</ul><p><a href="/guides/">See all guides</a></p></section><!--guides-end-->'
 
 
+def check_sitemap():
+    """Every top-level page in public/ must be listed in STATIC_PAGES in src/worker.js, which feeds the HTML site map (/sitemap) and sitemap.xml."""
+    w = open(os.path.join(ROOT, "src", "worker.js"), encoding="utf-8").read()
+    listed = set(re.findall(r'\["(/[a-z0-9-]*)", "', w[w.index("const STATIC_PAGES"):w.index("async function siteMapPage")]))
+    missing = []
+    for f in sorted(os.listdir(os.path.join(ROOT, "public"))):
+        if not f.endswith(".html") or f == "admin.html":
+            continue
+        url = "/" if f == "index.html" else "/" + f[:-5]
+        if url not in listed:
+            missing.append(url)
+    if missing:
+        print("These pages are not on the site map. Add each one to STATIC_PAGES in src/worker.js:\n- " + "\n- ".join(missing))
+        sys.exit(1)
+
+
 def main():
     guides, errors = load()
     if errors:
@@ -139,6 +155,7 @@ def main():
     else:
         s = re.sub(r'<section class="wrap"><h2>Party planning guides</h2>.*?</ul></section>', lambda m: block, s, count=1, flags=re.S)
     open(p, "w", encoding="utf-8").write(s)
+    check_sitemap()
     print(f"Built {len(guides)} guides.")
 
 

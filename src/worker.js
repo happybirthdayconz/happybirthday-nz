@@ -408,7 +408,7 @@ async function adminSendInstructions(request, env) {
 /* ---------- server-rendered pages ---------- */
 const HEAD = '<meta charset="utf-8"><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({\'gtm.start\':new Date().getTime(),event:\'gtm.js\'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!=\'dataLayer\'?\'&l=\'+l:\'\';j.async=true;j.src=\'https://www.googletagmanager.com/gtm.js?id=\'+i+dl;f.parentNode.insertBefore(j,f);})(window,document,\'script\',\'dataLayer\',\'GTM-KD7LKPSB\');</script><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css"><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6290013689261991" crossorigin="anonymous"></script>';
 const HEADER = '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/about">About</a><a class="btn" href="/submit">Add your business</a></nav></div></header>';
-const FOOTER = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/cakes">Cakes</a><a href="/venues">Venues</a><a href="/entertainers">Entertainers</a><a href="/supplies">Supplies</a><a href="/food">Food</a><a href="/planner">Planner</a><a href="/games">Games</a><a href="/calendar">Calendar</a><a href="/shortlist">Shortlist</a><a href="/resources">Schools and groups</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/disclaimer">Disclaimer</a></div></footer>';
+const FOOTER = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/cakes">Cakes</a><a href="/venues">Venues</a><a href="/entertainers">Entertainers</a><a href="/supplies">Supplies</a><a href="/food">Food</a><a href="/planner">Planner</a><a href="/games">Games</a><a href="/calendar">Calendar</a><a href="/shortlist">Shortlist</a><a href="/resources">Schools and groups</a><a href="/sitemap">Site map</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/disclaimer">Disclaimer</a></div></footer>';
 const ogTags = (title, desc, extra) => {
   const m = extra.match(/rel="canonical" href="([^"]+)"/);
   if (!m) return "";
@@ -535,6 +535,47 @@ ${regs ? `<h2>Browse by region</h2><p class="others">${regs}</p>` : ""}
   return html(`${pg.title} | HappyBirthday.co.nz`, desc, body, `<link rel="canonical" href="${url}">` + ld);
 }
 
+// Every normal page on the site. Add new static pages here: they then appear in both sitemap.xml and the HTML site map at /sitemap.
+// Fields: [url, label, group, listInXml]
+const STATIC_PAGES = [
+  ["/", "Home: search the directory", "Main pages", true], ["/submit", "Add your business", "Main pages", true], ["/about", "About us", "Main pages", true],
+  ["/contact", "Contact us", "Main pages", true], ["/for-businesses", "Early supporter listing for businesses", "Main pages", true],
+  ["/badge", "Free listing badge for businesses", "Main pages", false], ["/privacy", "Privacy", "Main pages", true], ["/disclaimer", "Disclaimer", "Main pages", true],
+  ["/planner", "Birthday party planner and checklist", "Free party tools", true], ["/games", "Birthday party games and how to play", "Free party tools", true],
+  ["/songs", "Happy Birthday song: play and sing along", "Free party tools", true], ["/calendar", "NZ school terms and public holidays", "Free party tools", true],
+  ["/shortlist", "My shortlist", "Free party tools", false], ["/resources", "Resources for schools and parent groups", "Free party tools", true],
+];
+
+async function siteMapPage(env) {
+  const li = (h, t) => `<li><a href="${h}">${t}</a></li>`;
+  const groups = [...new Set(STATIC_PAGES.map((x) => x[2]))].map((g) => `<h2>${esc(g)}</h2><ul>${STATIC_PAGES.filter((x) => x[2] === g).map((x) => li(x[0], esc(x[1]))).join("")}</ul>`).join("");
+  const cats = `<h2>Directory categories</h2><ul>${Object.keys(CAT_INFO).map((c) => li("/" + c, esc(CATS[c]) + " across New Zealand")).join("")}</ul>`;
+  // Guides are read from the /guides/ index page, so every guide listed there appears here automatically.
+  let guides = "";
+  try {
+    const r = await env.ASSETS.fetch(new Request(SITE + "/guides/"));
+    if (r.ok) {
+      const t = await r.text(), secs = [...t.matchAll(/<section class="gsec" data-c="([^"]+)">([\s\S]*?)<\/section>/g)];
+      const link = /<a href="(\/guides\/[a-z0-9-]+)"><b>([\s\S]*?)<\/b><\/a>/g;
+      const body = secs.length
+        ? secs.map((m) => `<h3>${m[1]}</h3><ul>${[...m[2].matchAll(link)].map((x) => li(x[1], x[2])).join("")}</ul>`).join("")
+        : `<ul>${[...t.matchAll(link)].map((x) => li(x[1], x[2])).join("")}</ul>`;
+      guides = `<h2>Party planning guides</h2><p><a href="/guides/">All guides, with search</a></p>${body}`;
+    }
+  } catch (e) {}
+  const ls = (await env.DB.prepare("SELECT slug,name,category,area FROM listings WHERE status='approved' AND slug IS NOT NULL ORDER BY name COLLATE NOCASE").all()).results;
+  const combos = (await env.DB.prepare("SELECT area, category, COUNT(*) AS n FROM listings WHERE status='approved' GROUP BY area, category").all()).results;
+  const regions = `<h2>Browse by region</h2><p><a href="/regions/">All regions</a></p><ul>${REGIONS.map((r) => {
+    const subs = combos.filter((c) => c.area === r.name && c.n >= MIN_INDEXABLE && CAT_INFO[c.category]).map((c) => `<a href="/regions/${r.slug}/${c.category}">${esc(CATS[c.category])}</a>`);
+    return `<li><a href="/regions/${r.slug}">${esc(r.name)}</a>${subs.length ? " (" + subs.join(", ") + ")" : ""}</li>`;
+  }).join("")}</ul>`;
+  const all = `<h2>All listings</h2>` + Object.keys(CAT_INFO).map((c) => { const rows = ls.filter((x) => x.category === c); return rows.length ? `<h3>${esc(CATS[c])}</h3><ul>${rows.map((x) => li("/listing/" + esc(x.slug), esc(x.name) + (x.area ? " (" + esc(x.area) + ")" : ""))).join("")}</ul>` : ""; }).join("");
+  const body = `<main class="wrap prose wide"><p class="crumbs"><a href="/">Home</a></p><h1>Site map</h1><p class="lead">Every page on HappyBirthday.co.nz in one place. Looking for something? Start here, or <a href="/">search the directory</a>.</p>${groups}${cats}${guides}${regions}${all}</main><script src="/track.js" defer></script>`;
+  const res = html("Site map | HappyBirthday.co.nz", "Every page on HappyBirthday.co.nz: free party tools, guides, directory categories, regions and listings, all in one place.", body, `<link rel="canonical" href="${SITE}/sitemap">`);
+  res.headers.set("Cache-Control", "public, max-age=600");
+  return res;
+}
+
 async function sitemap(env) {
   const { results } = await env.DB.prepare("SELECT slug FROM listings WHERE status='approved' AND slug IS NOT NULL").all();
   // Guides are discovered automatically from the /guides/ index page, so new guides listed there join the sitemap by default.
@@ -545,7 +586,7 @@ async function sitemap(env) {
   } catch (e) {}
   const combos = (await env.DB.prepare("SELECT area, category, COUNT(*) AS n FROM listings WHERE status='approved' GROUP BY area, category").all()).results;
   const comboUrls = combos.filter((c) => c.n >= MIN_INDEXABLE).map((c) => { const r = REGIONS.find((x) => x.name === c.area); return r && CAT_INFO[c.category] ? `/regions/${r.slug}/${c.category}` : null; }).filter(Boolean);
-  const urls = ["/", "/submit", "/about", "/contact", "/privacy", "/disclaimer", "/for-businesses", "/guides/", "/planner", "/games", "/songs", "/calendar", "/resources", ...Object.keys(CAT_INFO).map((c) => "/" + c), ...guides, "/regions/", ...REGIONS.map((r) => "/regions/" + r.slug), ...comboUrls, ...results.map((r) => "/listing/" + r.slug)];
+  const urls = [...STATIC_PAGES.filter((x) => x[3]).map((x) => x[0]), "/sitemap", "/guides/", ...Object.keys(CAT_INFO).map((c) => "/" + c), ...guides, "/regions/", ...REGIONS.map((r) => "/regions/" + r.slug), ...comboUrls, ...results.map((r) => "/listing/" + r.slug)];
   const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + [...new Set(urls)].map((u) => `<url><loc>${SITE}${u}</loc></url>`).join("") + "</urlset>";
   return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
 }
@@ -611,6 +652,7 @@ const app = {
       if ((p === "/regions" || p === "/regions/") && m === "GET") return regionIndex();
       if (p.startsWith("/regions/") && m === "GET") return regionPage(decodeURIComponent(p.slice(9)).replace(/\/$/, ""), env);
       if (p === "/sitemap.xml") return sitemap(env);
+      if (p === "/sitemap") return siteMapPage(env);
       return env.ASSETS.fetch(request);
     } catch (e) {
       if (p.startsWith("/api/")) return json({ error: "Something went wrong. Please try again." }, 500);

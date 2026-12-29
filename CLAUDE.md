@@ -45,5 +45,10 @@ Write `public/reports/latest.json` and a copy at `public/reports/<id>.json`:
 ```
 `id` must be new each week (ISO week). Include only pages that are actually pushed. The site's hourly job emails the owner once every listed page returns a live response, so push the report in the same commit as the pages.
 
+### Site map (HTML) and internal linking
+- The HTML site map at `/sitemap` is built by the Worker. New guides appear in it automatically (it reads `/guides/`), so no extra step is needed for guide pages.
+- If you ever add any other new top-level page to `public/`, add it to `STATIC_PAGES` in `src/worker.js`. `python3 tools/build_guides.py` fails and tells you if a page is missing.
+- Every new guide should also link to at least two other pages on the site (tools, directory, categories or other guides), and where natural to `/songs`, `/planner` or `/games`.
+
 ### If something goes wrong
 Do not force-push. If the push fails, pull and retry once. If it still fails, stop and explain the problem in your final message so the owner sees it.
