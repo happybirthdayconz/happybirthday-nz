@@ -6,3 +6,6 @@
 
 /reports/*
   X-Robots-Tag: noindex
+
+/guides/search-index.json
+  X-Robots-Tag: noindex

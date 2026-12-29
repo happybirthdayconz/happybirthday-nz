@@ -15,7 +15,9 @@ function cards(){
   m.parentNode.style.display=r.length>vis.length?"":"none";
 }
 $("tiles").addEventListener("click",e=>{const b=e.target.closest(".tile");if(!b)return;cat=cat===b.dataset.cat?"":b.dataset.cat;shown=STEP;tiles();cuisineBox();cards();reveal()});
-$("q").addEventListener("input",e=>{q=e.target.value.trim().toLowerCase();shown=STEP;cards();reveal()});
+let GI=null,gp=null;function gidx(){return gp||(gp=fetch("/guides/search-index.json").then(r=>r.ok?r.json():[]).then(d=>GI=d).catch(()=>GI=[]))}
+function also(){const el=$("also");if(!el)return;const t=q;if(t.length<3){el.hidden=true;return}gidx().then(()=>{if(q!==t)return;const w=t.split(/\s+/);const m=(GI||[]).filter(x=>w.every(k=>(" "+x.k).indexOf(" "+k)>-1)).sort((a,b)=>(w.every(k=>(" "+a.t.toLowerCase()).indexOf(" "+k)>-1)?0:1)-(w.every(k=>(" "+b.t.toLowerCase()).indexOf(" "+k)>-1)?0:1)).slice(0,3);el.textContent="";if(!m.length){el.hidden=true;return}el.appendChild(document.createTextNode("Also in our guides and tools: "));m.forEach((x,i)=>{if(i)el.appendChild(document.createTextNode(" \u00b7 "));const l=document.createElement("a");l.href=x.u;l.textContent=x.t;el.appendChild(l)});el.hidden=false})}
+$("q").addEventListener("input",e=>{q=e.target.value.trim().toLowerCase();shown=STEP;cards();reveal();also()});
 $("area").addEventListener("change",e=>{area=e.target.value;shown=STEP;cards();reveal()});
 (async()=>{try{const r=await fetch("/api/listings");if(!r.ok)throw 0;L=await r.json()}catch(e){$("grid").innerHTML='<div class="empty"><h3>Could not load listings</h3><p>Please refresh the page.</p></div>';return}tiles();cards()})();
 
