@@ -9,10 +9,24 @@ Goal: publish 5 genuinely useful new guide pages per week (up to 10 only if ever
 
 ### Steps
 1. `git pull`. Read `content/guides/*.json` (titles and slugs) so you never repeat a topic.
-2. Research trends with WebSearch (use the real current date). Look at: NZ school holiday and public holiday dates, seasonal events, popular kids' party themes and new film, game or toy releases, common questions parents ask about party planning in NZ. Pick topics with real search demand. Prefer practical "how to", checklists, comparisons, age-based ideas, themed parties and town or region guides.
-3. Write each page as `content/guides/<slug>.json` with fields: `slug`, `title`, `description` (max 175 characters), `category` (one of Planning, Ideas, Cakes, Food, Venues, Seasonal, Towns and regions, Entertainment), `published` (YYYY-MM-DD, today), `body` (HTML using only h2, h3, p, ul, ol, li, b, a). Do not include an h1 (the page adds it).
+2. Choose topics for SEO, not just interest. Read `content/topic-backlog.md` for the priority list and the weekly mix, then research:
+   - Use WebSearch (real current date) to test each candidate query. Note related searches and "people also ask" style questions, and look at who ranks. Prefer queries where the results are thin, overseas (US or UK), or generic, and where an NZ-specific page would be genuinely better. Avoid head terms dominated by big brands.
+   - Favour long-tail, high-intent queries with a New Zealand angle (NZ dates, NZ places, NZ school terms, NZ culture such as 21st birthdays, NZ spelling).
+   - Time seasonal pieces 6 to 8 weeks before the peak (school holidays, long weekends, Matariki, Christmas, Easter, Halloween, start of school year).
+   - One main query per page, and never two pages chasing the same query. Check existing titles first.
+   - Weekly mix of 5: two evergreen high-volume guides (themes, ages, games, food), one seasonal or upcoming-date guide, one milestone or NZ-specific guide, one guide that naturally leads into the directory (venue, cake or entertainer types, how to choose and what to ask).
+   Write down the main query for each page in the report notes.
+3. Write each page as `content/guides/<slug>.json` with fields: `slug`, `title`, `description` (max 175 characters), `category` (one of Planning, Ideas, Themes, By age, Milestones, Games and activities, Cakes, Food, Venues, Seasonal, Towns and regions, Entertainment, Checklists), `published` (YYYY-MM-DD, today), `body` (HTML using only h2, h3, p, ul, ol, li, b, a). Do not include an h1 (the page adds it).
 4. Run `python3 tools/build_guides.py`. It rejects thin or malformed pages. Fix every problem it lists.
 5. Add the report (see below), commit, and push to `main`. Cloudflare deploys within minutes, and the site emails the owner the list of pages once they are live.
+
+### On-page SEO rules for every guide
+- Title: main query near the start, under 60 characters, readable, no clickbait. Description: one clear sentence under 175 characters that makes a parent want to click.
+- Open with a direct answer or summary in the first two or three sentences, then go into detail.
+- Use h2 headings that match the sub-questions parents actually ask. Include a "Frequently asked questions" h2 with 3 to 5 real questions as h3 and short, accurate answers.
+- Add original value that competitors lack: NZ specifics, checklists, timelines, comparison tables written as lists, "what to ask" lists. Never rewrite another site's article.
+- Link to the directory (`/`, a region page, or a relevant guide) where it helps the reader, using natural anchor text.
+- Mention a character, film or game theme by name only to describe the party idea. No logos, images, or implied endorsement.
 
 ### Quality bar (do not publish a page that fails any of these)
 - 600 to 1000 words, original, written for parents in New Zealand, plain NZ English, helpful before it is promotional.
