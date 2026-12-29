@@ -96,13 +96,20 @@ def index(guides):
         items = [g for g in newest if g["category"] == c]
         if not items:
             continue
-        sections += f'<h2>{html.escape(c)}</h2><ul class="guides">' + "".join(
-            f'<li><a href="/guides/{g["slug"]}"><b>{html.escape(g["title"])}</b></a><br><span>{html.escape(g["description"])}</span></li>' for g in items) + "</ul>"
+        sections += f'<section class="gsec" data-c="{html.escape(c)}"><h2>{html.escape(c)}</h2><ul class="guides">' + "".join(
+            f'<li data-t="{html.escape((g["title"] + " " + g["description"] + " " + c).lower(), quote=True)}"><a href="/guides/{g["slug"]}"><b>{html.escape(g["title"])}</b></a><br><span>{html.escape(g["description"])}</span></li>' for g in items) + "</ul></section>"
+    cats = [c for c in CATEGORIES if any(g["category"] == c for g in guides)]
+    chips = '<button type="button" class="chip on" data-c="">All</button>' + "".join(f'<button type="button" class="chip" data-c="{html.escape(c)}">{html.escape(c)}</button>' for c in cats)
+    bar = (f'<div class="gbar"><input id="gq" type="search" placeholder="Search guides, e.g. 21st, cake, allergy" aria-label="Search guides"><p id="gcount" class="meta" role="status"></p><div class="gchips">{chips}</div></div><p id="gnone" class="meta" hidden>No guides match. Try a different word, or <a href="/">search the directory</a>.</p>')
+    js = ("<script>(function(){var q=document.getElementById('gq'),secs=[].slice.call(document.querySelectorAll('.gsec')),chips=[].slice.call(document.querySelectorAll('.gchips .chip')),cat='';"
+          "function run(){var t=q.value.trim().toLowerCase(),words=t?t.split(/\\s+/):[],n=0;secs.forEach(function(s){var show=0;[].slice.call(s.querySelectorAll('li')).forEach(function(li){var ok=(!cat||s.getAttribute('data-c')===cat)&&words.every(function(w){return li.getAttribute('data-t').indexOf(w)>-1});li.hidden=!ok;if(ok)show++});s.hidden=!show;n+=show});"
+          "document.getElementById('gnone').hidden=n>0;document.getElementById('gcount').textContent=(t||cat)?n+(n===1?' guide':' guides'):''}"
+          "q.addEventListener('input',run);chips.forEach(function(c){c.addEventListener('click',function(){cat=c.getAttribute('data-c');chips.forEach(function(x){x.className='chip'+(x===c?' on':'')});run()})});})();</script>")
     d = "Practical guides for planning a birthday in New Zealand: parties, cakes, food, venues and seasonal ideas."
     return (HEAD_TOP + f'<title>Birthday party guides | HappyBirthday.co.nz</title><meta name="description" content="{d}"><link rel="canonical" href="{SITE}/guides/">'
             f'<meta property="og:title" content="Birthday party guides | HappyBirthday.co.nz"><meta property="og:description" content="{d}"><meta property="og:type" content="website"><meta property="og:url" content="{SITE}/guides/">'
             + SOCIAL + ADS + HDR +
-            f'<main class="wrap prose"><h1>Birthday party guides</h1><p class="lead">Practical, plain-English advice for planning a birthday in New Zealand.</p>{sections}</main>' + FTR)
+            f'<main class="wrap prose"><h1>Birthday party guides</h1><p class="lead">Practical, plain-English advice for planning a birthday in New Zealand.</p>{bar}{sections}</main>' + js + FTR)
 
 
 def home_block(guides):
