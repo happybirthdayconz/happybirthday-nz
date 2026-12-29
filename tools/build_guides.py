@@ -17,7 +17,7 @@ CATEGORIES = ["Planning", "Ideas", "Themes", "By age", "Milestones", "Games and 
 GTM_HEAD = """<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-KD7LKPSB');</script>"""
 GTM_BODY = '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KD7LKPSB" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>'
 ADS = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6290013689261991" crossorigin="anonymous"></script>'
-HEAD_TOP = '<!doctype html><html lang="en-NZ"><head><meta charset="utf-8">' + GTM_HEAD + '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css">'
+HEAD_TOP = '<!doctype html><html lang="en-NZ"><head><meta charset="utf-8">' + GTM_HEAD + '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css?v=723a74d4">'
 HDR = '</head><body>' + GTM_BODY + '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/logo-mark.svg" alt="" width="38" height="38"><span class="lt">Happy<b>Birthday</b>.co.nz</span></a><nav class="nav"><a href="/regions/">Regions</a><a href="/guides/">Guides</a><details class="dd"><summary>Party tools</summary><div class="ddm"><a href="/planner">Party planner</a><a href="/games">Party games</a><a href="/songs">Happy Birthday song</a><a href="/guides/?q=card">Card messages</a><a href="/calendar">School and public holidays</a><a href="/shortlist">My shortlist</a></div></details><script>document.addEventListener("click",function(e){var d=document.querySelector(".dd");if(d&&!d.contains(e.target))d.removeAttribute("open")})</script><a href="/about">About</a><a class="btn" href="/submit">Add your business</a></nav></div></header>'
 FTR = '<footer><div class="wrap foot"><span>&copy; Happy Birthday NZ</span><a href="/regions/">Regions</a><a href="/guides/">Guides</a><a href="/cakes">Cakes</a><a href="/venues">Venues</a><a href="/entertainers">Entertainers</a><a href="/supplies">Supplies</a><a href="/food">Food</a><a href="/planner">Planner</a><a href="/games">Games</a><a href="/calendar">Calendar</a><a href="/shortlist">Shortlist</a><a href="/resources">Schools and groups</a><a href="/sitemap">Site map</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/disclaimer">Disclaimer</a></div></footer></body></html>'
 SOCIAL = '<meta property="og:site_name" content="Happy Birthday NZ"><meta property="og:locale" content="en_NZ"><meta property="og:image" content="%s"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="%s">' % (IMG, IMG)
@@ -121,6 +121,18 @@ def home_block(guides):
     return f'<!--guides-start--><section class="wrap"><h2>Party planning guides</h2><p class="meta">Browse {len(guides)} guides by topic, or search them all.</p><p class="regionlinks">{chips}<a href="/guides/">Search all guides</a></p><h3>Newest</h3><ul class="guides">{li}</ul><p><a href="/guides/">See all guides</a></p></section><!--guides-end-->'
 
 
+def bust_css():
+    """Add a version to the stylesheet link so browsers always load the newest CSS after a change."""
+    import hashlib
+    v = hashlib.md5(open(os.path.join(ROOT, "public", "style.css"), "rb").read()).hexdigest()[:8]
+    files = glob.glob(os.path.join(ROOT, "public", "**", "*.html"), recursive=True) + [os.path.join(ROOT, "src", "worker.js"), os.path.join(ROOT, "tools", "build_guides.py")]
+    for f in files:
+        s = open(f, encoding="utf-8").read()
+        n = re.sub(r'/style\.css(\?v=[0-9a-f]{8})?"', '/style.css?v=' + v + '"', s)
+        if n != s:
+            open(f, "w", encoding="utf-8").write(n)
+
+
 def check_sitemap():
     """Every top-level page in public/ must be listed in STATIC_PAGES in src/worker.js, which feeds the HTML site map (/sitemap) and sitemap.xml."""
     w = open(os.path.join(ROOT, "src", "worker.js"), encoding="utf-8").read()
@@ -159,6 +171,7 @@ def main():
         s = re.sub(r'<section class="wrap"><h2>Party planning guides</h2>.*?</ul></section>', lambda m: block, s, count=1, flags=re.S)
     open(p, "w", encoding="utf-8").write(s)
     check_sitemap()
+    bust_css()
     print(f"Built {len(guides)} guides.")
 
 

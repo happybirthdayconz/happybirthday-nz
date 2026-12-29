@@ -50,5 +50,8 @@ Write `public/reports/latest.json` and a copy at `public/reports/<id>.json`:
 - If you ever add any other new top-level page to `public/`, add it to `STATIC_PAGES` in `src/worker.js`. `python3 tools/build_guides.py` fails and tells you if a page is missing.
 - Every new guide should also link to at least two other pages on the site (tools, directory, categories or other guides), and where natural to `/songs`, `/planner` or `/games`.
 
+### Stylesheet version
+- After any change to `public/style.css`, run `python3 tools/build_guides.py`. It adds a version to every `/style.css?v=...` link so visitors never see a page with an old cached stylesheet.
+
 ### If something goes wrong
 Do not force-push. If the push fails, pull and retry once. If it still fails, stop and explain the problem in your final message so the owner sees it.
