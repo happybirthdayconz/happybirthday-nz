@@ -2,7 +2,7 @@ const CATS={cakes:"Cake shops and bakers",venues:"Party venues",entertainers:"En
 let L=[],cat="",q="",area="",cu="",shown=12;const STEP=12;
 const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=id=>document.getElementById(id);
-let st;function reveal(){clearTimeout(st);st=setTimeout(()=>{const b=document.querySelector(".bar");if(!b)return;const y=b.getBoundingClientRect().top;if(y>innerHeight*.6)window.scrollTo({top:scrollY+y-90,behavior:"smooth"})},350)}
+let st;function reveal(){clearTimeout(st);st=setTimeout(()=>{const b=($("count")||{}).parentElement||document.querySelector(".bar");if(!b)return;const y=b.getBoundingClientRect().top;if(y>innerHeight*.6)window.scrollTo({top:scrollY+y-90,behavior:"smooth"})},350)}
 const CUISINES=["Indian", "Chinese", "Pacific Island", "Māori (hāngī)", "Italian and pizza", "Mediterranean", "BBQ and spit roast", "Grazing and platters", "Thai", "Japanese", "Burgers and fast food", "Desserts and sweets", "Other"];
 function cuisineBox(){const s=$("cuisine");if(!s)return;const on=cat==="food";s.hidden=!on;if(!on){cu="";s.value=""}}
 function tiles(){$("tiles").innerHTML=Object.entries(CATS).map(([k,v])=>`<button class="tile c-${k}" data-cat="${k}" aria-pressed="${cat===k}"><h2>${esc(v)}</h2><span>${L.filter(x=>x.category===k).length} listings</span></button>`).join("")}
