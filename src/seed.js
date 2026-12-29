@@ -1,5 +1,5 @@
 // Starting listings, added to the database by the Worker (existing listings are never overwritten).
-export const SEED_VERSION = 4;
+export const SEED_VERSION = 5;
 export default [
  {
   "id": 1,
@@ -1045,5 +1045,38 @@ export default [
   "phone": "03 762 6634",
   "address": "",
   "id": 95
+ },
+ {
+  "name": "Domino's Pizza",
+  "category": "food",
+  "area": "All of NZ",
+  "city": "",
+  "description": "Pizza chain with stores around New Zealand, offering delivery and pickup. Order online, through the app or by phone on 0800 30 40 50. Menus and prices vary by store, so check with your local store for large orders.",
+  "website": "https://dominos.co.nz",
+  "phone": "0800 30 40 50",
+  "address": "",
+  "id": 96
+ },
+ {
+  "name": "McDonald's New Zealand",
+  "category": "food",
+  "area": "All of NZ",
+  "city": "",
+  "description": "McDonald's says birthday parties are run by individual restaurants at their own discretion, so contact your local restaurant to ask whether it offers them and to book.",
+  "website": "https://www.mcdonalds.com/nz/en-nz/about-us/introduction-to-mcdonald-s-new-zealand/birthday-parties.html",
+  "phone": "",
+  "address": "",
+  "id": 97
+ },
+ {
+  "name": "BurgerFuel",
+  "category": "food",
+  "area": "All of NZ",
+  "city": "",
+  "description": "Burger chain offering catering for groups and parties. Catering is arranged through an online enquiry form, and a local store then contacts you with collection or delivery options. Check the notice and minimum order with the store.",
+  "website": "https://www.burgerfuel.com/nz/catering",
+  "phone": "",
+  "address": "",
+  "id": 98
  }
 ];
