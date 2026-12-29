@@ -545,7 +545,7 @@ async function sitemap(env) {
   } catch (e) {}
   const combos = (await env.DB.prepare("SELECT area, category, COUNT(*) AS n FROM listings WHERE status='approved' GROUP BY area, category").all()).results;
   const comboUrls = combos.filter((c) => c.n >= MIN_INDEXABLE).map((c) => { const r = REGIONS.find((x) => x.name === c.area); return r && CAT_INFO[c.category] ? `/regions/${r.slug}/${c.category}` : null; }).filter(Boolean);
-  const urls = ["/", "/submit", "/about", "/contact", "/privacy", "/disclaimer", "/for-businesses", "/guides/", "/planner", "/games", "/calendar", "/resources", ...Object.keys(CAT_INFO).map((c) => "/" + c), ...guides, "/regions/", ...REGIONS.map((r) => "/regions/" + r.slug), ...comboUrls, ...results.map((r) => "/listing/" + r.slug)];
+  const urls = ["/", "/submit", "/about", "/contact", "/privacy", "/disclaimer", "/for-businesses", "/guides/", "/planner", "/games", "/songs", "/calendar", "/resources", ...Object.keys(CAT_INFO).map((c) => "/" + c), ...guides, "/regions/", ...REGIONS.map((r) => "/regions/" + r.slug), ...comboUrls, ...results.map((r) => "/listing/" + r.slug)];
   const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + [...new Set(urls)].map((u) => `<url><loc>${SITE}${u}</loc></url>`).join("") + "</urlset>";
   return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
 }

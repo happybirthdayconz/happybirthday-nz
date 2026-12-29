@@ -109,3 +109,7 @@ footer{padding:24px 0;font-size:.9rem;color:var(--muted)}
 .gbar{margin:18px 0 8px}.gbar input{width:100%;max-width:520px;font:inherit;padding:11px 14px;border:1px solid var(--line);border-radius:999px}.gchips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}button.chip{cursor:pointer;font:600 .9rem var(--body,inherit);background:#fff;padding:5px 14px}button.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}.gsec[hidden],.guides li[hidden]{display:none}
 
 .hero .wrap{position:relative}.heroart{position:absolute;right:0;top:50%;transform:translateY(-52%);width:min(38%,430px);height:auto;pointer-events:none}@media(max-width:900px){.heroart{display:none}}
+.songbox{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px 22px;margin:18px 0}
+.songbox input[type=text]{font:inherit;padding:10px 14px;border:1px solid var(--line);border-radius:999px;width:100%;max-width:340px}
+.lyr{margin:16px 0}.lyr p{font-size:1.35rem;font-weight:700;margin:6px 0;padding:6px 14px;border-radius:12px;color:var(--ink);opacity:.75;transition:background .15s}.lyr p.on{background:#ffe08a;opacity:1}
+.cheer{margin-top:10px}
