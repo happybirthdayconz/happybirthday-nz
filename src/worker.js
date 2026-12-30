@@ -52,8 +52,10 @@ function init(env) {
       for (let i = 0; i < rows.length; i += 40) await env.DB.batch(rows.slice(i, i + 40));
       const cu = SEED.filter((x) => x.cuisine && !gone.has(slugify(x.name))).map((x) => env.DB.prepare("UPDATE listings SET cuisine=? WHERE slug=? AND (cuisine IS NULL OR cuisine='')").bind(x.cuisine, slugify(x.name)));
       for (let i = 0; i < cu.length; i += 40) await env.DB.batch(cu.slice(i, i + 40));
-      const en = Object.entries(ENRICH).filter(([k]) => !gone.has(k)).map(([k, [o, n]]) => env.DB.prepare("UPDATE listings SET description=? WHERE slug=? AND description=?").bind(n, k, o));
-      for (let i = 0; i < en.length; i += 40) await env.DB.batch(en.slice(i, i + 40));
+      try {
+        const en = Object.entries(ENRICH).filter(([k]) => !gone.has(k)).map(([k, [o, n]]) => env.DB.prepare("UPDATE listings SET description=? WHERE slug=? AND description=?").bind(n, k, o));
+        for (let i = 0; i < en.length; i += 40) await env.DB.batch(en.slice(i, i + 40));
+      } catch (e) { /* description updates are optional and must never stop the site loading */ }
       await env.DB.prepare("INSERT OR REPLACE INTO meta (k,v) VALUES ('seed_version',?)").bind(String(SEED_VERSION)).run();
     }
   })().catch((e) => { ready = null; throw e; });
