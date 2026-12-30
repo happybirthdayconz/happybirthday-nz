@@ -662,7 +662,13 @@ const app = {
       if (p.startsWith("/regions/") && m === "GET") return regionPage(decodeURIComponent(p.slice(9)).replace(/\/$/, ""), env);
       if (p === "/sitemap.xml") return sitemap(env);
       if (p === "/sitemap") return siteMapPage(env);
-      return env.ASSETS.fetch(request);
+      {
+        const ar = await env.ASSETS.fetch(request);
+        if (ar.status === 404 && (m === "GET" || m === "HEAD") && !p.startsWith("/api/") && !/\.(json|xml|txt|js|css|svg|png|jpe?g|webp|ico|woff2?|map)$/i.test(p)) {
+          return html("Page not found | HappyBirthday.co.nz", "That page could not be found.", `<main class="wrap prose"><h1>Sorry, we can't find that page</h1><p class="lead">The link may be old or mistyped. Here are some good places to start.</p><ul><li><a href="/">Search the directory</a></li><li><a href="/guides/">Party guides</a></li><li><a href="/planner">Party planner</a></li><li><a href="/regions/">Find parties by region</a></li><li><a href="/sitemap">Site map</a></li></ul></main>`, '<meta name="robots" content="noindex">', 404);
+        }
+        return ar;
+      }
     } catch (e) {
       if (p.startsWith("/api/")) return json({ error: "Something went wrong. Please try again." }, 500);
       return new Response("Something went wrong. Please try again.", { status: 500 });
