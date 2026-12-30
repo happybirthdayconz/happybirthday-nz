@@ -1,5 +1,5 @@
 // Starting listings, added to the database by the Worker (existing listings are never overwritten).
-export const SEED_VERSION = 7;
+export const SEED_VERSION = 8;
 export default [
  {
   "id": 1,
@@ -1165,3 +1165,31 @@ export default [
   "id": 105
  }
 ];
+
+// Clearer descriptions checked against each business's own website (no prices, which change). Each is only applied if the listing still has its original description.
+export const ENRICH = {
+  "mcdonalds-new-zealand": [
+    "McDonald's says birthday parties are run by individual restaurants at their own discretion, so contact your local restaurant to ask whether it offers them and to book.",
+    "Fast-food chain. McDonald's says birthday parties are run by individual restaurants at their own discretion, so contact your local restaurant to ask whether they offer parties and to check availability."
+  ],
+  "paknsave": [
+    "Supermarket chain offering kids' party platters at select stores, plus personalised birthday cakes from its bakery.",
+    "Supermarket with entertaining platters, including kids' party platters, at select stores, and a bakery that can help with birthday cakes. Menus vary by store, so ask the deli or bakery team and mention any dietary needs."
+  ],
+  "burgerfuel": [
+    "Burger chain offering catering for groups and parties. Catering is arranged through an online enquiry form, and a local store then contacts you with collection or delivery options. Check the notice and minimum order with the store.",
+    "Burger chain with catering for staff lunches, flat parties and events, including chicken, beef and vegan burgers. Their terms list a minimum order of 10 burgers and 24 hours' notice (48 hours for 50 or more); use the catering enquiry form."
+  ],
+  "the-kiwi-butcher-shop-hangi-meat": [
+    "Butcher that supplies cuts of meat for hāngī and says it ships New Zealand wide. Its hāngī page has a calculator for how much meat to buy for the number of people. You cook the hāngī yourself, so check delivery and lead times when you order.",
+    "Butcher that can portion-cut meat for fundraising or supply whole primal cuts for a hāngī, with a weight estimator on its website to help work out how much meat you need. Ask the shop about pickup or delivery."
+  ],
+  "kids-spy-network": [
+    "Spy-mission birthday party packages that take children about 1 to 1.5 hours to solve, available around New Zealand.",
+    "Spy-mission birthday activity for kids that takes about 1 to 1.5 hours and can be done anywhere, such as at home, in a cafe or at a park. You give the number of children, their names and ages; allow at least 24 hours' notice."
+  ],
+  "the-party-room": [
+    "Online store for party supplies, balloon garlands and themed party boxes, delivering across New Zealand.",
+    "Auckland-based online shop for party supplies, decorations and balloon garlands. It says its products are stocked in Auckland and it ships nationwide. Check the website for current delivery times and payment options."
+  ]
+};
