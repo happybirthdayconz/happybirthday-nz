@@ -477,13 +477,15 @@ async function regionCategoryPage(regionSlug, cat, env) {
   const lead = local.length
     ? `We list ${local.length} ${info.singular}${local.length === 1 ? "" : "s"} in ${esc(r.name)}${towns.length ? `, including in ${esc(towns.slice(0, 6).join(", "))}` : ""}.`
     : `We don't have any ${esc(label.toLowerCase())} listed in ${esc(r.name)} yet.`;
+  const dn = local.filter((x) => /deliver|online|nationwide|mobile|travel/i.test(x.description || "")).length;
+  const deliv = local.length >= 2 && dn ? `<p>${dn} of the ${local.length} ${esc(label.toLowerCase())} listed here mention delivery, online ordering or travelling to you, so check whether they cover your suburb in ${esc(r.name)} before you book.</p>` : "";
   const others = REGION_CATS.filter((c) => c !== cat).map((c) => `<a href="/regions/${r.slug}/${c}">${esc(CATS[c])}</a>`).join(" · ");
   const ld = (local.length ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "ItemList", name: `${label} in ${r.name}`, itemListElement: local.map((x, i) => ({ "@type": "ListItem", position: i + 1, name: x.name, url: `${SITE}/listing/${x.slug}` })) }).replace(/</g, "\\u003c")}</script>` : "") + crumbLd([["Home", SITE + "/"], ["Regions", SITE + "/regions/"], [r.name, `${SITE}/regions/${r.slug}`], [label, url]]);
-  const body = `<main class="wrap prose wide"><p class="crumbs"><a href="/regions/">All regions</a> · <a href="/regions/${r.slug}">${esc(r.name)}</a></p><h1>${esc(label)} in ${esc(r.name)}</h1><p class="lead">${lead} ${esc(info.intro)}</p>
+  const body = `<main class="wrap prose wide"><p class="crumbs"><a href="/regions/">All regions</a> · <a href="/regions/${r.slug}">${esc(r.name)}</a></p><h1>${esc(label)} in ${esc(r.name)}</h1><p class="lead">${lead} ${esc(info.intro)}</p>${deliv}
 ${local.length ? `<div class="grid">${local.map(card).join("")}</div>` : `<div class="empty"><h3>No listings yet</h3><p>Run a ${esc(info.singular)} business in ${esc(r.name)}? <a href="/submit">Add your free listing</a>.</p></div>`}
 ${national.length ? `<h2>Also available across New Zealand</h2><div class="grid">${national.map(card).join("")}</div>` : ""}
 <h2>Questions to ask before you book</h2><ul>${info.ask.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>
-<h2>Planning tip for ${esc(r.name)}</h2><p>${esc(r.tip)}</p>
+${["venues", "entertainers"].includes(cat) ? `<h2>Planning tip for ${esc(r.name)}</h2><p>${esc(r.tip)}</p>` : ""}
 <div class="ad-slot" data-slot="listing"></div>
 <h2>More guides</h2><ul>${info.guides.map(([h, n]) => `<li><a href="${h}">${esc(n)}</a></li>`).join("")}</ul>
 <h2>Other things in ${esc(r.name)}</h2><p class="others">${others}</p>
