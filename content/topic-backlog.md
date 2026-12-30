@@ -44,3 +44,6 @@ Remember the weekly mix: 2 evergreen high-volume, 1 seasonal, 1 milestone or NZ-
 
 ## Done (30 Dec 2026, owner request)
 - Birthday card message guides: kids, mum and dad, colleague or boss, friends, milestones (21st to 50th). Next in this theme: a "Cards and greetings" directory page (only NZ businesses whose own sites confirm what they offer), grandparent and teacher card messages, birthday messages for a partner.
+
+## Recheck each January
+- birthday-freebies-nz: reconfirm every offer on the business's own page and update the date. Try to add Denny's, Mexicali, Muffin Break, Coffee Culture and Subway only when an official page confirms the terms.
