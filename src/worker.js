@@ -463,6 +463,9 @@ const CAT_INFO = {
 };
 const REGION_CATS = Object.keys(CAT_INFO);
 
+function crumbLd(items) {
+  return `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: items.map(([name, url], i) => ({ "@type": "ListItem", position: i + 1, name, item: url })) }).replace(/</g, "\\u003c")}</script>`;
+}
 async function regionCategoryPage(regionSlug, cat, env) {
   const r = REGIONS.find((x) => x.slug === regionSlug), info = CAT_INFO[cat];
   if (!r || !info) return html("Page not found | HappyBirthday.co.nz", "That page could not be found.", '<main class="wrap prose"><h1>Page not found</h1><p><a href="/regions/">See all regions</a>.</p></main>', '<meta name="robots" content="noindex">', 404);
@@ -475,7 +478,7 @@ async function regionCategoryPage(regionSlug, cat, env) {
     ? `We list ${local.length} ${info.singular}${local.length === 1 ? "" : "s"} in ${esc(r.name)}${towns.length ? `, including in ${esc(towns.slice(0, 6).join(", "))}` : ""}.`
     : `We don't have any ${esc(label.toLowerCase())} listed in ${esc(r.name)} yet.`;
   const others = REGION_CATS.filter((c) => c !== cat).map((c) => `<a href="/regions/${r.slug}/${c}">${esc(CATS[c])}</a>`).join(" · ");
-  const ld = local.length ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "ItemList", name: `${label} in ${r.name}`, itemListElement: local.map((x, i) => ({ "@type": "ListItem", position: i + 1, name: x.name, url: `${SITE}/listing/${x.slug}` })) }).replace(/</g, "\\u003c")}</script>` : "";
+  const ld = (local.length ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "ItemList", name: `${label} in ${r.name}`, itemListElement: local.map((x, i) => ({ "@type": "ListItem", position: i + 1, name: x.name, url: `${SITE}/listing/${x.slug}` })) }).replace(/</g, "\\u003c")}</script>` : "") + crumbLd([["Home", SITE + "/"], ["Regions", SITE + "/regions/"], [r.name, `${SITE}/regions/${r.slug}`], [label, url]]);
   const body = `<main class="wrap prose wide"><p class="crumbs"><a href="/regions/">All regions</a> · <a href="/regions/${r.slug}">${esc(r.name)}</a></p><h1>${esc(label)} in ${esc(r.name)}</h1><p class="lead">${lead} ${esc(info.intro)}</p>
 ${local.length ? `<div class="grid">${local.map(card).join("")}</div>` : `<div class="empty"><h3>No listings yet</h3><p>Run a ${esc(info.singular)} business in ${esc(r.name)}? <a href="/submit">Add your free listing</a>.</p></div>`}
 ${national.length ? `<h2>Also available across New Zealand</h2><div class="grid">${national.map(card).join("")}</div>` : ""}
@@ -508,7 +511,7 @@ async function regionPage(slug, env) {
   const nat = national.length ? `<h2>Available across New Zealand</h2><p>These businesses serve ${esc(r.name)} as well as the rest of the country.</p><div class="grid">${national.map(card).join("")}</div>` : "";
   const others = REGIONS.filter((x) => x.slug !== r.slug).map((x) => `<a href="/regions/${x.slug}">${esc(x.name)}</a>`).join(" · ");
   const body = `<main class="wrap prose wide"><p class="crumbs"><a href="/regions/">All regions</a></p><h1>Birthday parties in ${esc(r.name)}</h1><p class="lead">${esc(r.intro)}</p><h2>Party ideas in ${esc(r.name)}</h2><ul>${r.ideas.map((i) => `<li>${esc(i)}</li>`).join("")}</ul><h2>Planning tip</h2><p>${esc(r.tip)}</p><h2>Businesses in ${esc(r.name)}</h2>${catLinks ? `<p class="others">Browse by type: ${catLinks}</p>` : ""}${listings}${nat}<div class="ad-slot" data-slot="listing"></div><p class="note">See also our <a href="/guides/plan-a-kids-birthday-party-nz">guide to planning a kids’ party</a>. Details change, so check with each business before you book.</p><h2>Other regions</h2><p class="others">${others}</p></main><script src="/ads.js" defer></script><script src="/track.js?v=55184361" defer></script><script src="/shortlist.js?v=b9623313" defer></script>`;
-  return html(`Birthday parties in ${r.name} | Venues, cakes and entertainers`, `${r.intro}`.slice(0, 155), body, `<link rel="canonical" href="${SITE}/regions/${r.slug}">`);
+  return html(`Birthday parties in ${r.name} | Venues, cakes and entertainers`, `${r.intro}`.slice(0, 155), body, `<link rel="canonical" href="${SITE}/regions/${r.slug}">` + crumbLd([["Home", SITE + "/"], ["Regions", SITE + "/regions/"], [r.name, `${SITE}/regions/${r.slug}`]]));
 }
 
 /* ---------- national category pages, e.g. /cakes (every approved listing in the category) ---------- */
@@ -526,7 +529,7 @@ async function categoryPage(cat, env) {
   const card = (x) => `<article class="card c-${esc(x.category)}${x.featured ? " feat" : ""}"><h3><a href="/listing/${esc(x.slug)}" data-track="card" data-slug="${esc(x.slug)}">${esc(x.name)}</a></h3>${x.featured ? '<span class="tag star">Early supporter</span>' : ""}${x.cuisine ? `<span class="tag">${esc(x.cuisine)}</span>` : ""}<span class="tag" style="background:#fff;color:var(--ink)">${esc(x.area === "All of NZ" ? "All of NZ" : (x.city ? x.city + ", " : "") + x.area)}</span><p>${esc(x.description)}</p></article>`;
   const regs = REGIONS.map((r) => ({ r, n: results.filter((x) => x.area === r.name).length })).filter((x) => x.n).map((x) => `<a href="/regions/${x.r.slug}/${cat}">${esc(x.r.name)} (${x.n})</a>`).join(" · ");
   const others = Object.keys(CAT_INFO).filter((c) => c !== cat).map((c) => `<a href="/${c}">${esc(CATS[c])}</a>`).join(" · ");
-  const ld = results.length ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "ItemList", name: pg.h1, itemListElement: shown.map((x, i) => ({ "@type": "ListItem", position: i + 1, name: x.name, url: `${SITE}/listing/${x.slug}` })) }).replace(/</g, "\\u003c")}</script>` : "";
+  const ld = (results.length ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "ItemList", name: pg.h1, itemListElement: shown.map((x, i) => ({ "@type": "ListItem", position: i + 1, name: x.name, url: `${SITE}/listing/${x.slug}` })) }).replace(/</g, "\\u003c")}</script>` : "") + crumbLd([["Home", SITE + "/"], [pg.h1, url]]);
   const body = `<main class="wrap prose wide"><p class="crumbs"><a href="/">All listings</a></p><h1>${esc(pg.h1)}</h1><p class="lead">${results.length ? `We list ${results.length} ${results.length === 1 ? "business" : "businesses"} in this category across New Zealand. ` : ""}${esc(info.intro)}</p>
 ${results.length ? `<div class="grid">${shown.map(card).join("")}</div>` : `<div class="empty"><h3>No listings yet</h3><p>Run a business like this? <a href="/submit">Add your free listing</a>.</p></div>`}
 ${regs ? `<h2>Browse by region</h2><p class="others">${regs}</p>` : ""}

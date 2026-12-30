@@ -76,9 +76,13 @@ def page(g, guides):
     related = (sorted(same, key=lambda x: x["published"], reverse=True) + sorted(rest, key=lambda x: x["published"], reverse=True))[:3]
     rel = "".join(f'<li><a href="/guides/{x["slug"]}">{html.escape(x["title"])}</a></li>' for x in related)
     when = g["published"]
+    crumbs = '<script type="application/ld+json">' + json.dumps({"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Home", "item": SITE + "/"},
+        {"@type": "ListItem", "position": 2, "name": "Guides", "item": SITE + "/guides/"},
+        {"@type": "ListItem", "position": 3, "name": g["title"], "item": url}]}, ensure_ascii=False) + '</script>'
     return (HEAD_TOP + f'<title>{t} | HappyBirthday.co.nz</title><meta name="description" content="{d}"><link rel="canonical" href="{url}">'
             f'<meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:type" content="article"><meta property="og:url" content="{url}">'
-            + SOCIAL + f'<script type="application/ld+json">{ld}</script>' + ADS + HDR +
+            + SOCIAL + f'<script type="application/ld+json">{ld}</script>' + crumbs + ADS + HDR +
             f'<main class="wrap prose"><p class="crumb"><a href="/guides/">Guides</a> &middot; {html.escape(g["category"])}</p><h1>{t}</h1>'
             f'<p class="meta">By the Happy Birthday NZ team &middot; Published {pretty(when)}</p>' + g["body"] +
             f'<h2>More guides</h2><ul>{rel}</ul><p class="meta">General guidance only. Check details with each business before you book. See our <a href="/disclaimer">disclaimer</a>.</p></main>' + FTR)
