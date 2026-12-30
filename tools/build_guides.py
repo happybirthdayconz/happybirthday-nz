@@ -80,7 +80,7 @@ def page(g, guides):
         {"@type": "ListItem", "position": 1, "name": "Home", "item": SITE + "/"},
         {"@type": "ListItem", "position": 2, "name": "Guides", "item": SITE + "/guides/"},
         {"@type": "ListItem", "position": 3, "name": g["title"], "item": url}]}, ensure_ascii=False) + '</script>'
-    return (HEAD_TOP + f'<title>{t} | HappyBirthday.co.nz</title><meta name="description" content="{d}"><link rel="canonical" href="{url}">'
+    return (HEAD_TOP + f'<title>{t if len(t) + 22 > 66 else t + " | HappyBirthday.co.nz"}</title><meta name="description" content="{d}"><link rel="canonical" href="{url}">'
             f'<meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:type" content="article"><meta property="og:url" content="{url}">'
             + SOCIAL + f'<script type="application/ld+json">{ld}</script>' + crumbs + ADS + HDR +
             f'<main class="wrap prose"><p class="crumb"><a href="/guides/">Guides</a> &middot; {html.escape(g["category"])}</p><h1>{t}</h1>'
