@@ -1,5 +1,5 @@
 // Starting listings, added to the database by the Worker (existing listings are never overwritten).
-export const SEED_VERSION = 8;
+export const SEED_VERSION = 9;
 export default [
  {
   "id": 1,
@@ -1163,6 +1163,39 @@ export default [
   "phone": "",
   "address": "",
   "id": 105
+ },
+ {
+  "name": "National Aquarium of New Zealand",
+  "category": "venues",
+  "area": "Hawke’s Bay",
+  "city": "Napier",
+  "description": "Napier aquarium on Marine Parade that runs an Under the Sea kids’ birthday party for ages 4 to 8, on weekends. Its website says the party includes a host, themed activities, a keeper talk and feeding, party food and free printable invitations. Check the website or phone for current availability and booking.",
+  "website": "https://www.nationalaquarium.co.nz/functions-venues/birthday-parties/",
+  "phone": "06 834 1404",
+  "address": "546 Marine Parade, Napier",
+  "id": 106
+ },
+ {
+  "name": "Timezone Napier",
+  "category": "venues",
+  "area": "Hawke’s Bay",
+  "city": "Napier",
+  "description": "Arcade games venue in Napier that says it offers birthday party packages with dedicated party hosts. Its page does not list what the packages include, so ask the venue before you book.",
+  "website": "https://timezonegames.com/en-nz/locations/timezone-napier",
+  "phone": "(06) 880 0610",
+  "address": "125 Emerson Street, Napier",
+  "id": 107
+ },
+ {
+  "name": "Hawke’s Bay Farmyard Zoo",
+  "category": "venues",
+  "area": "Hawke’s Bay",
+  "city": "Haumoana",
+  "description": "Petting zoo near Haumoana with an indoor birthday area, a play area with a pirate ship, and a picnic area with tables and BBQs that its tourism listing says can hold larger birthday groups. No party packages are listed, so contact the zoo to ask what it offers.",
+  "website": "http://www.farmyardzoo.co.nz/",
+  "phone": "06 875 0244",
+  "address": "32 East Road, Haumoana",
+  "id": 108
  }
 ];
 
